@@ -7,6 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 import reflex as rx
 
+from streamscene.core.paths import WEB_BUILD_DIR, WEB_PUBLIC_DIR
+
 # Create FastAPI app
 api = FastAPI(
     title="StreamScene API",
@@ -66,8 +68,8 @@ async def custom_upload(
             raise HTTPException(status_code=400, detail="File too large (max 5MB)")
 
         # Save to both public (for persistence) and build (for immediate access)
-        public_dir = Path("/root/streamscene/.web/public/uploads")
-        build_dir = Path("/root/streamscene/.web/build/client/uploads")
+        public_dir = WEB_PUBLIC_DIR / "uploads"
+        build_dir = WEB_BUILD_DIR / "uploads"
         public_dir.mkdir(parents=True, exist_ok=True)
         build_dir.mkdir(parents=True, exist_ok=True)
 
@@ -128,8 +130,8 @@ async def serve_upload(file_uuid: str):
     for ext in extensions:
         filename = f"{file_uuid}{ext}"
         # Try build directory first (for immediate access)
-        build_path = Path(f"/root/streamscene/.web/build/client/uploads/{filename}")
-        public_path = Path(f"/root/streamscene/.web/public/uploads/{filename}")
+        build_path = WEB_BUILD_DIR / "uploads" / filename
+        public_path = WEB_PUBLIC_DIR / "uploads" / filename
 
         # Check build directory first, then public as fallback
         if build_path.exists():

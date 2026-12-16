@@ -6,9 +6,7 @@ from typing import List, Optional
 from sqlalchemy.orm import Session
 
 from streamscene.core.models import BackgroundImage, utc_now
-
-# Default backgrounds directory
-BACKGROUNDS_DIR = Path("/root/streamscene/backgrounds")
+from streamscene.core.paths import BACKGROUNDS_DIR
 
 # Default backgrounds with display names (filename -> display name)
 DEFAULT_BACKGROUNDS = {

@@ -17,6 +17,8 @@ import re
 import logging
 from datetime import datetime
 
+from .paths import FONTS_DIR
+
 logger = logging.getLogger(__name__)
 
 # Import new modular image processing
@@ -86,7 +88,7 @@ def parse_markdown_to_plain_text(text: str) -> str:
 class ImageRenderer:
     """Renders StreamScene posts to 800x480 PNG images using PIL."""
 
-    def __init__(self, fonts_dir: str = "/root/streamscene/fonts"):
+    def __init__(self, fonts_dir: str | Path = FONTS_DIR):
         """Initialize renderer with font directory."""
         self.fonts_dir = Path(fonts_dir)
         self._font_cache = {}
