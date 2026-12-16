@@ -43,6 +43,14 @@ redis-cli
 alias rr='sudo systemctl restart reflex && sudo journalctl -u reflex -f'
 ```
 
+## Frontend design
+
+- Colours, fonts and shared styles: `assets/styles/custom_theme.css`. Change brand colours in section 2 only; section 3 maps them onto the Radix scales Reflex components read.
+- Coral (`#F97259`) is for the primary action and the current tab, always with a dark label. Danger is crimson.
+- Build pages from `components/layout.py` (`page`, `page_title`, `messages`); show posts with `components/frame.py`.
+- In Reflex, `color="gray"` is the plain CSS colour and fails contrast: use `color="var(--gray-11)"`.
+- Folders come from `core/paths.py`. Never hard-code `/root/streamscene`.
+
 ## Architecture
 
 ### Code Structure Philosophy

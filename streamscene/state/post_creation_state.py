@@ -784,8 +784,8 @@ class PostCreationState(BaseState):
             if self.post_type == "picture":
                 filename = self.uploaded_files[0]
                 # Files are saved to .web/build/client/uploads/ by custom upload endpoint
-                from pathlib import Path
-                uploaded_file_path = Path("/root/streamscene/.web/build/client/uploads") / filename
+                from streamscene.core.paths import WEB_BUILD_DIR
+                uploaded_file_path = WEB_BUILD_DIR / "uploads" / filename
 
                 logger.info(f"[POST_CREATE] Reading uploaded file: {uploaded_file_path}")
                 with open(uploaded_file_path, 'rb') as f:

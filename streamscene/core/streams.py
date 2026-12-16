@@ -16,6 +16,7 @@ from .models import Stream, Post, StreamSubscription, User, Device
 from .utils import generate_slug, ensure_unique_slug
 from .image_renderer import ImageRenderer, hex_to_rgb
 from .backgrounds import get_background_path, get_default_background
+from .paths import POST_UPLOADS_DIR, RENDERED_DIR
 
 
 def utc_now():
@@ -27,8 +28,7 @@ def utc_now():
 # IMAGE STORAGE CONSTANTS
 # ============================================================================
 
-UPLOADS_DIR = Path("/root/streamscene/uploads/posts")
-RENDERED_DIR = Path("/root/streamscene/cache/rendered")
+UPLOADS_DIR = POST_UPLOADS_DIR
 
 # Ensure directories exist
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
@@ -561,6 +561,15 @@ def get_latest_stream_post(session: Session, stream_id: UUID) -> Optional[Post]:
     )
 
 
+def can_rerender_post(post: Post) -> bool:
+    """Whether the framed image can be made again with new text.
+
+    Uploaded photos are not kept after rendering, so for most picture posts the
+    render is the only copy there is.
+    """
+    return post.content_type == "meme" or bool(post.image_path)
+
+
 def update_post(
     session: Session,
     post_id: UUID,
@@ -576,10 +585,15 @@ def update_post(
 
     Returns:
         Optional[Post]: Updated post or None if not found
+
+    Raises:
+        ValueError: If the image cannot be made again; nothing is changed then
     """
     post = get_post_by_id(session, post_id)
     if not post:
         return None
+    if not can_rerender_post(post):
+        raise ValueError("The text is part of this picture and cannot be changed. Delete the post and share it again.")
 
     # Update text content
     post.text_content = text_content
@@ -591,20 +605,20 @@ def update_post(
     author = session.query(User).filter(User.id == post.author_id).first()
 
     if stream and author:
-        # Delete old cached image if it exists
-        if post.processed_image_path and os.path.exists(post.processed_image_path):
-            try:
-                os.remove(post.processed_image_path)
-            except Exception:
-                pass  # Ignore cleanup errors
-
-        # Re-render with updated content
+        # Re-render first: if this fails, the old image must still be there
+        old_path = post.processed_image_path
         post.processed_image_path = render_and_cache_post(
             post=post,
             stream_name=stream.name,
             author_name=author.display_name or author.name or author.username or "Anonymous"
         )
         session.flush()
+
+        if old_path and old_path != post.processed_image_path and os.path.exists(old_path):
+            try:
+                os.remove(old_path)
+            except OSError:
+                pass  # Ignore cleanup errors
 
     return post
 

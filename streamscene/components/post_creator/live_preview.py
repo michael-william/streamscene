@@ -47,7 +47,7 @@ def live_preview(
                 rx.text(
                     "Scaled to fit screen",
                     size="1",
-                    color="gray",
+                    color="var(--gray-11)",
                 ),
                 spacing="2",
                 align="center",
@@ -64,7 +64,7 @@ def live_preview(
                         rx.text(
                             "Generating preview...",
                             size="2",
-                            color="gray",
+                            color="var(--gray-11)",
                         ),
                         spacing="3",
                         justify="center",
@@ -86,11 +86,11 @@ def live_preview(
                         ),
                         # Empty state
                         rx.vstack(
-                            rx.icon("eye-off", size=32, color="gray"),
+                            rx.icon("eye-off", size=32, color="var(--gray-11)"),
                             rx.text(
                                 "Fill in the form to see preview",
                                 size="2",
-                                color="gray",
+                                color="var(--gray-11)",
                             ),
                             spacing="3",
                             justify="center",

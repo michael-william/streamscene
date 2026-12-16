@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from streamscene.core.database import get_db_session
 from streamscene.core import streams as stream_ops
-from streamscene.components.layout import authenticated_layout
+from streamscene.components.layout import authenticated_layout, messages, page, page_title
 from .base_state import BaseState
 
 
@@ -376,144 +376,94 @@ class DevicesState(BaseState):
             self.error_message = f"Error assigning stream: {str(e)}"
 
 
+def _fact(label: str, value) -> rx.Component:
+    return rx.fragment(rx.el.dt(label), rx.el.dd(value))
+
+
 def device_card(device: DeviceInfo) -> rx.Component:
-    """Render a single device card."""
-    return rx.card(
-        rx.vstack(
-            # Header with nickname and status
-            rx.hstack(
-                rx.heading(device.nickname, size="6"),
-                rx.cond(
-                    device.is_online,
-                    rx.badge("Online", color_scheme="green", size="2"),
-                    # Never seen = just registered (or never powered on);
-                    # "Offline" there reads like something broke.
-                    rx.cond(
-                        device.last_seen,
-                        rx.badge("Offline", color_scheme="gray", size="2"),
-                        rx.badge("Waiting for first check-in", color_scheme="blue", size="2"),
-                    ),
-                ),
-                justify="between",
-                width="100%",
-            ),
-
-            rx.divider(),
-
-            # Device info
-            rx.vstack(
-                rx.hstack(
-                    rx.text("Device ID:", weight="bold", size="2"),
-                    rx.code(device.device_uuid, size="1"),
-                    spacing="2",
-                ),
-                rx.hstack(
-                    rx.text("Version:", weight="bold", size="2"),
-                    rx.text(device.current_version, size="2"),
-                    spacing="2",
-                ),
-                rx.vstack(
-                    rx.text("Assigned Stream:", weight="bold", size="2"),
-                    rx.cond(
-                        DevicesState.available_streams.length() > 0,
-                        rx.select.root(
-                            rx.select.trigger(placeholder="Select a stream..."),
-                            rx.select.content(
-                                rx.select.group(
-                                    rx.select.item("(No stream)", value="none"),
-                                    rx.foreach(
-                                        DevicesState.available_streams,
-                                        lambda stream: rx.select.item(stream.name, value=stream.id),
-                                    ),
-                                ),
-                            ),
-                            value=rx.cond(device.current_stream_id, device.current_stream_id, "none"),
-                            on_change=lambda value: DevicesState.assign_stream(device.id, value),
-                            size="2",
-                        ),
-                        rx.text("No streams available - create one first", size="2", color="gray"),
-                    ),
-                    spacing="1",
-                    align="start",
-                    width="100%",
-                ),
+    """One frame: its state, the stream it shows, and its settings."""
+    return rx.el.article(
+        rx.hstack(
+            rx.heading(device.nickname, as_="h2", class_name="ss-h2", min_width="0", overflow_wrap="anywhere"),
+            rx.cond(
+                device.is_online,
+                rx.badge("Online", color_scheme="green", size="2"),
+                # Never seen = just registered (or never powered on);
+                # "Offline" there reads like something broke.
                 rx.cond(
                     device.last_seen,
-                    rx.hstack(
-                        rx.text("Last Seen:", weight="bold", size="2"),
-                        rx.text(
-                            rx.moment(
-                                device.last_seen,
-                                from_now=True,
-                            ),
-                            size="2",
-                        ),
-                        spacing="2",
-                    ),
-                    rx.hstack(
-                        rx.text("Last Seen:", weight="bold", size="2"),
-                        rx.text("Never", size="2", color="gray"),
-                        spacing="2",
-                    ),
+                    rx.badge("Offline", color_scheme="gray", size="2"),
+                    rx.badge("Waiting for first check-in", color_scheme="blue", size="2"),
                 ),
-                # Rotation status
+            ),
+            justify="between",
+            align="center",
+            width="100%",
+        ),
+        rx.box(
+            rx.text("Shows", as_="label", color="var(--gray-11)", margin_bottom="6px"),
+            rx.cond(
+                DevicesState.available_streams.length() > 0,
+                rx.select.root(
+                    rx.select.trigger(placeholder="Choose a stream", width="100%", aria_label="Stream on this frame"),
+                    rx.select.content(
+                        rx.select.group(
+                            rx.select.item("(No stream)", value="none"),
+                            rx.foreach(
+                                DevicesState.available_streams,
+                                lambda stream: rx.select.item(stream.name, value=stream.id),
+                            ),
+                        ),
+                    ),
+                    value=rx.cond(device.current_stream_id, device.current_stream_id, "none"),
+                    on_change=lambda value: DevicesState.assign_stream(device.id, value),
+                    size="3",
+                ),
+                rx.text("Create a stream first, then choose it here."),
+            ),
+            width="100%",
+        ),
+        rx.el.dl(
+            _fact(
+                "Rotation",
                 rx.cond(
                     device.rotation_enabled,
-                    rx.hstack(
-                        rx.text("Rotation:", weight="bold", size="2"),
-                        rx.text(
-                            rx.cond(
-                                device.rotation_interval >= 3600,
-                                (device.rotation_interval // 3600).to(str) + " hour(s), " + device.rotation_post_count.to(str) + " posts",
-                                (device.rotation_interval // 60).to(str) + " min, " + device.rotation_post_count.to(str) + " posts",
-                            ),
-                            size="2",
-                            color="green",
-                        ),
-                        spacing="2",
+                    rx.cond(
+                        device.rotation_interval >= 3600,
+                        "Last " + device.rotation_post_count.to(str) + " posts, every "
+                        + (device.rotation_interval // 3600).to(str) + " h",
+                        "Last " + device.rotation_post_count.to(str) + " posts, every "
+                        + (device.rotation_interval // 60).to(str) + " min",
                     ),
-                    rx.hstack(
-                        rx.text("Rotation:", weight="bold", size="2"),
-                        rx.text("Off (latest post only)", size="2", color="gray"),
-                        spacing="2",
-                    ),
+                    "Off, latest post only",
                 ),
-                spacing="2",
-                align="start",
-                width="100%",
             ),
-
-            rx.divider(),
-
-            # Actions
-            rx.hstack(
-                rx.button(
-                    rx.icon("pencil", size=16),
-                    "Rename",
-                    on_click=lambda: DevicesState.open_rename_modal(device.id, device.nickname),
-                    variant="soft",
-                    size="2",
-                ),
-                rx.button(
-                    rx.icon("refresh_cw", size=16),
-                    "Rotation",
-                    on_click=lambda: DevicesState.open_rotation_modal(
-                        device.id,
-                        device.rotation_enabled,
-                        device.rotation_interval,
-                        device.rotation_post_count,
-                    ),
-                    variant="soft",
-                    size="2",
-                ),
-                spacing="2",
-            ),
-
-            spacing="4",
-            width="100%",
-            align="start",
+            _fact("Last seen", rx.cond(device.last_seen, rx.moment(device.last_seen, from_now=True), "Never")),
+            _fact("Version", device.current_version),
+            _fact("Device ID", rx.text(device.device_uuid, size="1", color="var(--gray-11)")),
+            class_name="ss-facts",
         ),
-        width="100%",
+        rx.hstack(
+            rx.button(
+                rx.icon("pencil", size=16), "Rename",
+                on_click=lambda: DevicesState.open_rename_modal(device.id, device.nickname),
+                variant="soft", size="3", flex="1",
+            ),
+            rx.button(
+                rx.icon("refresh_cw", size=16), "Rotation",
+                on_click=lambda: DevicesState.open_rotation_modal(
+                    device.id,
+                    device.rotation_enabled,
+                    device.rotation_interval,
+                    device.rotation_post_count,
+                ),
+                variant="soft", size="3", flex="1",
+            ),
+            spacing="3",
+            width="100%",
+        ),
+        class_name="ss-panel ss-pad",
+        style={"display": "flex", "flexDirection": "column", "gap": "20px"},
     )
 
 
@@ -538,9 +488,9 @@ def rename_device_modal() -> rx.Component:
                         width="100%",
                     ),
                     rx.text(
-                        "Choose a name to identify this device (e.g., 'Kitchen Frame', 'Mom\\'s Device')",
+                        "For example: Kitchen, or Mom's frame",
                         size="1",
-                        color="gray",
+                        color="var(--gray-11)",
                     ),
                     spacing="2",
                     width="100%",
@@ -655,7 +605,7 @@ def rotation_settings_modal() -> rx.Component:
                                 rx.text(
                                     "How long to show each post before rotating to the next",
                                     size="1",
-                                    color="gray",
+                                    color="var(--gray-11)",
                                 ),
                                 spacing="2",
                                 align="start",
@@ -677,7 +627,7 @@ def rotation_settings_modal() -> rx.Component:
                                 rx.text(
                                     "How many recent posts to rotate through (2-10)",
                                     size="1",
-                                    color="gray",
+                                    color="var(--gray-11)",
                                 ),
                                 spacing="2",
                                 align="start",
@@ -745,134 +695,45 @@ def rotation_settings_modal() -> rx.Component:
     )
 
 
-def devices_list() -> rx.Component:
-    """Render list of devices."""
-    return rx.vstack(
-        # Header
-        rx.hstack(
-            rx.heading("My Devices", size="8"),
-            rx.button(
-                rx.icon("refresh_cw", size=16),
-                "Refresh",
-                on_click=DevicesState.load_devices,
-                variant="soft",
-                size="2",
-            ),
-            justify="between",
-            width="100%",
+def _no_devices() -> rx.Component:
+    return rx.box(
+        rx.heading("Add your first frame", as_="h2", class_name="ss-h2"),
+        rx.list.ordered(
+            rx.list_item("Switch on the frame"),
+            rx.list_item("On your phone, join the Wi-Fi hotspot shown on its screen"),
+            rx.list_item("Enter your home Wi-Fi details"),
+            rx.list_item("Scan the QR code the frame shows next"),
+            rx.list_item("Give the frame a name"),
+            spacing="2",
+            margin_top="14px",
         ),
-
-        rx.text(
-            "Manage your StreamScene E Ink display devices.",
-            size="3",
-            color="gray",
-        ),
-
-        rx.divider(),
-
-        # Error message
-        rx.cond(
-            DevicesState.error_message,
-            rx.callout(
-                DevicesState.error_message,
-                icon="triangle_alert",
-                color_scheme="red",
-                size="2",
-            ),
-        ),
-
-        # Success message
-        rx.cond(
-            DevicesState.success_message,
-            rx.callout(
-                DevicesState.success_message,
-                icon="check",
-                color_scheme="green",
-                size="2",
-            ),
-        ),
-
-        # Device list or empty state
-        rx.cond(
-            DevicesState.is_loading,
-            rx.vstack(
-                rx.spinner(size="3"),
-                rx.text("Loading devices...", size="3"),
-                spacing="4",
-                align="center",
-                padding="8",
-            ),
-            rx.cond(
-                DevicesState.devices.length() > 0,
-                rx.vstack(
-                    rx.foreach(
-                        DevicesState.devices,
-                        device_card,
-                    ),
-                    spacing="4",
-                    width="100%",
-                ),
-                # Empty state
-                rx.vstack(
-                    rx.icon("monitor_off", size=64, color="gray"),
-                    rx.heading("No Devices Yet", size="6"),
-                    rx.text(
-                        "You haven't registered any devices yet.",
-                        size="3",
-                        color="gray",
-                    ),
-                    rx.text(
-                        "To register a device:",
-                        size="3",
-                        weight="bold",
-                    ),
-                    rx.ordered_list(
-                        rx.list_item("Power on your StreamScene device"),
-                        rx.list_item("Connect to the WiFi hotspot shown on the display"),
-                        rx.list_item("Configure your home WiFi"),
-                        rx.list_item("Scan the QR code displayed on the device"),
-                        rx.list_item("Complete the registration form"),
-                        spacing="2",
-                    ),
-                    rx.divider(),
-                    rx.link(
-                        rx.button(
-                            "Learn More",
-                            size="3",
-                            variant="soft",
-                        ),
-                        href="https://github.com/yourusername/streamscene",
-                        is_external=True,
-                    ),
-                    spacing="4",
-                    align="center",
-                    padding="8",
-                ),
-            ),
-        ),
-
-        spacing="6",
-        width="100%",
-        align="start",
+        class_name="ss-panel ss-pad",
     )
 
 
 def devices_page() -> rx.Component:
-    """Devices management page."""
-    content = rx.container(
-        rx.vstack(
-            devices_list(),
-            rename_device_modal(),
-            rotation_settings_modal(),
-            spacing="0",
-            width="100%",
+    """Devices: every registered frame."""
+    content = page(
+        page_title(
+            "Devices",
+            "Your frames and the stream each one shows.",
+            rx.button(rx.icon("refresh_cw", size=16), "Refresh",
+                      on_click=DevicesState.load_devices, variant="soft", size="3"),
         ),
-        max_width="1200px",
-        padding_x=["4", "6", "8"],
-        padding_y="4",
+        messages(DevicesState.error_message, DevicesState.success_message),
+        rx.cond(
+            DevicesState.is_loading,
+            rx.hstack(rx.spinner(size="3"), rx.text("Loading devices"), align="center", spacing="3"),
+            rx.cond(
+                DevicesState.devices.length() > 0,
+                rx.box(rx.foreach(DevicesState.devices, device_card), class_name="ss-devices"),
+                _no_devices(),
+            ),
+        ),
+        rename_device_modal(),
+        rotation_settings_modal(),
         on_mount=DevicesState.on_mount,
     )
-
     return authenticated_layout(content, current_page="devices")
 
 

@@ -4,7 +4,7 @@ from uuid import UUID
 
 import reflex as rx
 
-from ..components.layout import authenticated_layout
+from streamscene.components.layout import authenticated_layout, messages, page, page_title
 from ..core.auth import get_user_by_id
 from ..core.database import get_db_session
 from .base_state import BaseState
@@ -119,142 +119,71 @@ class ProfileState(BaseState):
             yield
 
 
-def profile_picture_section() -> rx.Component:
-    """Profile avatar section."""
-    return rx.vstack(
-        # Avatar with dynamic initial
-        rx.avatar(
-            size="7",
-            radius="full",
-            fallback=ProfileState.avatar_initial,
-        ),
-        rx.text(
-            "Your avatar shows the first letter of your display name",
-            size="1",
-            color="gray",
-        ),
-        spacing="3",
-        align="center",
+def _field(label: str, control: rx.Component, note: str = "") -> rx.Component:
+    return rx.el.label(
+        rx.text(label, weight="medium", margin_bottom="6px"),
+        control,
+        rx.text(note, size="2", color="var(--gray-11)", margin_top="6px") if note else rx.fragment(),
+        style={"display": "block", "width": "100%"},
     )
 
 
 def profile_form() -> rx.Component:
-    """Profile edit form."""
+    """Profile edit form. Email and username are managed by Authentik."""
     return rx.vstack(
-        # Email (Read-only)
-        rx.vstack(
-            rx.text("Email", size="2", weight="medium"),
-            rx.input(
-                value=ProfileState.email,
-                placeholder="email@example.com",
-                size="3",
-                disabled=True,
-                width="100%",
+        rx.hstack(
+            rx.avatar(size="5", radius="full", fallback=ProfileState.avatar_initial, color_scheme="blue"),
+            rx.box(
+                rx.text(ProfileState.username, weight="bold"),
+                rx.text(ProfileState.email, color="var(--gray-11)", overflow_wrap="anywhere"),
+                min_width="0",
             ),
-            spacing="1",
+            align="center",
+            spacing="4",
             width="100%",
-            align="start",
         ),
-        # Username (Read-only - managed by Authentik)
-        rx.vstack(
-            rx.text("Username", size="2", weight="medium"),
-            rx.input(
-                value=ProfileState.username,
-                placeholder="username",
-                size="3",
-                disabled=True,
-                width="100%",
-            ),
-            spacing="1",
-            width="100%",
-            align="start",
-        ),
-        # Display Name
-        rx.vstack(
-            rx.text("Display Name", size="2", weight="medium"),
+        _field(
+            "Display name",
             rx.input(
                 value=ProfileState.edit_name,
                 on_change=ProfileState.set_edit_name,
-                placeholder="Your Name",
+                placeholder="Your name",
                 size="3",
                 width="100%",
             ),
-            spacing="1",
-            width="100%",
-            align="start",
+            "Shown next to your posts.",
         ),
-        # Save Button
-        rx.button(
-            "Save Changes",
-            on_click=ProfileState.save_profile,
-            size="3",
-            width="100%",
-            color_scheme="blue",
-        ),
-        spacing="4",
+        rx.button("Save changes", on_click=ProfileState.save_profile, size="3", width="100%"),
+        spacing="5",
         width="100%",
+        class_name="ss-panel ss-pad",
     )
 
 
-def profile_content() -> rx.Component:
-    """Main profile content."""
-    return rx.container(
-        rx.vstack(
-            # Page Title
-            rx.heading("Profile Settings", size="8", margin_bottom="2"),
-            rx.text(
-                "Manage your profile information and settings",
-                size="3",
-                color="gray",
-                margin_bottom="6",
-            ),
-            # Messages
-            rx.cond(
-                ProfileState.error_message != "",
-                rx.callout(
-                    ProfileState.error_message,
-                    icon="triangle_alert",
-                    color_scheme="red",
-                    size="1",
-                ),
-            ),
-            rx.cond(
-                ProfileState.success_message != "",
-                rx.callout(
-                    ProfileState.success_message,
-                    icon="check",
-                    color_scheme="green",
-                    size="1",
-                ),
-            ),
-            # Main Content Card
-            rx.card(
-                rx.vstack(
-                    profile_picture_section(),
-                    rx.divider(margin_y="4"),
-                    profile_form(),
-                    spacing="4",
-                    width="100%",
-                    align="center",
-                ),
-                size="3",
-                width="100%",
-                max_width=["95vw", "500px"],
-            ),
-            spacing="4",
-            padding_x=["4", "6", "8"],
-            padding_y="4",
-            width="100%",
-            align="center",
+def _more() -> rx.Component:
+    """What the desktop sidebar holds and the phone tab bar has no room for."""
+    row = {"class_name": "ss-row", "style": {"width": "100%", "textAlign": "left", "textDecoration": "none",
+                                             "color": "var(--gray-12)", "cursor": "pointer", "background": "none"}}
+    return rx.box(
+        rx.link(rx.icon("image", size=20), "Backgrounds", rx.spacer(), rx.icon("chevron_right", size=18),
+                href="/admin/backgrounds", underline="none", **row),
+        rx.el.button(
+            rx.color_mode_cond(rx.icon("moon", size=20), rx.icon("sun", size=20)),
+            rx.color_mode_cond("Dark mode", "Light mode"),
+            on_click=rx.toggle_color_mode, type="button", **row,
         ),
-        max_width="1200px",
-        on_mount=ProfileState.on_mount,  # Connect lifecycle handler
+        rx.el.button(rx.icon("log_out", size=20), "Log out", on_click=ProfileState.logout, type="button", **row),
+        class_name="ss-panel ss-mobile-only",
     )
 
 
 def profile() -> rx.Component:
     """Profile page component."""
-    return authenticated_layout(
-        profile_content(),
-        current_page="profile",
+    content = page(
+        page_title("Profile"),
+        messages(ProfileState.error_message, ProfileState.success_message),
+        rx.box(profile_form(), _more(),
+               style={"display": "flex", "flexDirection": "column", "gap": "24px", "maxWidth": "560px"}),
+        on_mount=ProfileState.on_mount,
     )
+    return authenticated_layout(content, current_page="profile")

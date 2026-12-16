@@ -62,7 +62,7 @@ def color_picker(
                 rx.text(
                     description,
                     size="1",
-                    color="gray",
+                    color="var(--gray-11)",
                 ),
             ),
 

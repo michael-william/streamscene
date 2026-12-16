@@ -27,7 +27,7 @@ custom_theme = rx.theme(
     appearance="light",  # Default appearance
     has_background=True,
     radius="medium",
-    accent_color="purple",  # Primary accent color
+    accent_color="tomato",  # Remapped to Coral in custom_theme.css
     gray_color="slate",
     panel_background="solid",
 )

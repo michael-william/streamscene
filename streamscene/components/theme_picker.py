@@ -41,7 +41,7 @@ def theme_swatch(theme_name: str, selected_theme_var, on_click_handler) -> rx.Co
     label = rx.text(
         theme.description,
         size="1",
-        color="gray",
+        color="var(--gray-11)",
         text_align="center",
         max_width="80px",
         overflow="hidden",
@@ -85,7 +85,7 @@ def theme_picker(selected_theme_var, on_select_handler) -> rx.Component:
             "Theme",
             size="2",
             weight="medium",
-            color="gray",
+            color="var(--gray-11)",
         ),
         rx.hstack(
             *[

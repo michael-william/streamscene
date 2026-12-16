@@ -18,7 +18,8 @@ from streamscene.core.backgrounds import (
     seed_default_backgrounds,
     BACKGROUNDS_DIR,
 )
-from streamscene.components.layout import authenticated_layout
+from streamscene.core.paths import WEB_BUILD_DIR, WEB_PUBLIC_DIR
+from streamscene.components.layout import authenticated_layout, messages, page, page_title
 from .base_state import BaseState
 
 
@@ -144,7 +145,7 @@ class BackgroundsAdminState(BaseState):
 
         try:
             # Copy file from uploads to backgrounds directory
-            source = Path(f"/root/streamscene/.web/build/client/uploads/{self.js_uploaded_filename}")
+            source = WEB_BUILD_DIR / "uploads" / self.js_uploaded_filename
             dest = BACKGROUNDS_DIR / self.js_uploaded_filename
 
             if not source.exists():
@@ -160,7 +161,7 @@ class BackgroundsAdminState(BaseState):
             print(f"[BACKGROUNDS] Copied {source} -> {dest}")
 
             # Also copy to public for immediate serving
-            public_dest = Path(f"/root/streamscene/.web/public/backgrounds/{self.js_uploaded_filename}")
+            public_dest = WEB_PUBLIC_DIR / "backgrounds" / self.js_uploaded_filename
             public_dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(source, public_dest)
             print(f"[BACKGROUNDS] Copied to public: {public_dest}")
@@ -394,54 +395,40 @@ class BackgroundsAdminState(BaseState):
 # === UI Components ===
 
 def background_card(bg: dict) -> rx.Component:
-    """Render a single background card."""
-    return rx.card(
-        rx.vstack(
-            # Preview image
-            rx.image(
-                src=f"/backgrounds/{bg['filename']}",
-                width="100%",
-                height="100px",
-                object_fit="cover",
-                border_radius="4px",
-            ),
-            # Display name
-            rx.text(bg["display_name"], weight="bold", size="2"),
-            # Status badge
-            rx.cond(
-                bg["is_active"],
-                rx.badge("Active", color_scheme="green", size="1"),
-                rx.badge("Inactive", color_scheme="gray", size="1"),
-            ),
-            # Sort order
-            rx.text(f"Order: {bg['sort_order']}", size="1", color="gray"),
-            # Action buttons
-            rx.hstack(
-                rx.button(
-                    rx.icon("pencil", size=14),
-                    size="1",
-                    variant="soft",
-                    on_click=lambda: BackgroundsAdminState.open_edit_modal(bg["id"]),
-                ),
-                rx.button(
-                    rx.cond(bg["is_active"], rx.icon("eye_off", size=14), rx.icon("eye", size=14)),
-                    size="1",
-                    variant="soft",
-                    on_click=lambda: BackgroundsAdminState.toggle_active(bg["id"]),
-                ),
-                rx.button(
-                    rx.icon("trash_2", size=14),
-                    size="1",
-                    variant="soft",
-                    color_scheme="red",
-                    on_click=lambda: BackgroundsAdminState.open_delete_dialog(bg["id"]),
-                ),
-                spacing="1",
-            ),
-            spacing="2",
-            align="center",
-            padding="2",
+    """One background, at the frame's proportions."""
+    return rx.box(
+        rx.image(
+            src=f"/backgrounds/{bg['filename']}", alt="",
+            width="100%", aspect_ratio="5 / 3", object_fit="cover", border_radius="6px",
+            box_shadow="0 0 0 1px var(--ss-border)",
         ),
+        rx.text(bg["display_name"], weight="medium", margin_top="8px"),
+        rx.text(
+            rx.cond(bg["is_active"], "In use", "Hidden"), f", position {bg['sort_order']}",
+            size="2", color="var(--gray-11)",
+        ),
+        rx.box(
+            rx.icon_button(
+                rx.icon("pencil", size=17), variant="ghost", color_scheme="gray", margin="0",
+                aria_label="Edit background", title="Edit",
+                on_click=lambda: BackgroundsAdminState.open_edit_modal(bg["id"]),
+            ),
+            rx.icon_button(
+                rx.cond(bg["is_active"], rx.icon("eye_off", size=17), rx.icon("eye", size=17)),
+                variant="ghost", color_scheme="gray", margin="0",
+                aria_label=rx.cond(bg["is_active"], "Hide background", "Show background"),
+                title=rx.cond(bg["is_active"], "Hide", "Show"),
+                on_click=lambda: BackgroundsAdminState.toggle_active(bg["id"]),
+            ),
+            rx.icon_button(
+                rx.icon("trash_2", size=17), variant="ghost", color_scheme="red", margin="0",
+                aria_label="Delete background", title="Delete",
+                on_click=lambda: BackgroundsAdminState.open_delete_dialog(bg["id"]),
+            ),
+            class_name="ss-row-actions",
+            margin_left="-12px",
+        ),
+        class_name=rx.cond(bg["is_active"], "", "ss-off"),
     )
 
 
@@ -481,7 +468,7 @@ def background_upload_area() -> rx.Component:
                         <button
                             type="button"
                             onclick="document.getElementById('bg-upload-input').click()"
-                            style="background: var(--accent-9); color: white; border: none; padding: 0.5em 1em; border-radius: 6px; cursor: pointer; font-size: 1em; margin-bottom: 0.5em;"
+                            style="background: var(--ss-accent); color: var(--ss-accent-foreground); border: none; min-height: 44px; padding: 0 1.25em; border-radius: 10px; cursor: pointer; font: 500 1.0625rem var(--heading-font-family); margin-bottom: 0.5em;"
                         >
                             Select PNG Image
                         </button>
@@ -734,7 +721,7 @@ def edit_background_modal() -> rx.Component:
                         size="3",
                         width="100px",
                     ),
-                    rx.text("Lower numbers appear first", size="1", color="gray"),
+                    rx.text("Lower numbers appear first", size="1", color="var(--gray-11)"),
                     spacing="2",
                     width="100%",
                     align="start",
@@ -818,7 +805,7 @@ def delete_confirmation_dialog() -> rx.Component:
                         rx.text(
                             "The image file will be kept on disk for existing posts.",
                             size="2",
-                            color="gray",
+                            color="var(--gray-11)",
                         ),
                         spacing="2",
                     ),
@@ -866,132 +853,32 @@ def delete_confirmation_dialog() -> rx.Component:
     )
 
 
-def backgrounds_list() -> rx.Component:
-    """Render the backgrounds grid and controls."""
-    return rx.vstack(
-        # Header
-        rx.hstack(
-            rx.heading("Background Images", size="8"),
-            rx.spacer(),
-            rx.button(
-                rx.icon("plus", size=16),
-                "Add Background",
-                on_click=BackgroundsAdminState.open_add_modal,
-                size="2",
-            ),
-            justify="between",
-            width="100%",
-        ),
-
-        rx.text(
-            "Manage background images for Meme It posts.",
-            size="3",
-            color="gray",
-        ),
-
-        # Action buttons
-        rx.hstack(
-            rx.button(
-                rx.icon("refresh_cw", size=16),
-                "Refresh",
-                on_click=BackgroundsAdminState.load_backgrounds,
-                variant="soft",
-                size="2",
-            ),
-            rx.button(
-                rx.icon("folder_sync", size=16),
-                "Reseed from Filesystem",
-                on_click=BackgroundsAdminState.reseed_from_filesystem,
-                variant="soft",
-                size="2",
-            ),
-            spacing="2",
-        ),
-
-        rx.divider(),
-
-        # Success message
-        rx.cond(
-            BackgroundsAdminState.success_message,
-            rx.callout(
-                BackgroundsAdminState.success_message,
-                icon="check",
-                color_scheme="green",
-                size="2",
-            ),
-        ),
-
-        # Error message
-        rx.cond(
-            BackgroundsAdminState.error_message,
-            rx.callout(
-                BackgroundsAdminState.error_message,
-                icon="triangle_alert",
-                color_scheme="red",
-                size="2",
-            ),
-        ),
-
-        # Loading or Grid
-        rx.cond(
-            BackgroundsAdminState.is_loading,
-            rx.vstack(
-                rx.spinner(size="3"),
-                rx.text("Loading backgrounds...", size="3"),
-                spacing="4",
-                align="center",
-                padding="8",
-            ),
-            rx.cond(
-                BackgroundsAdminState.backgrounds.length() > 0,
-                rx.grid(
-                    rx.foreach(
-                        BackgroundsAdminState.backgrounds,
-                        background_card,
-                    ),
-                    columns=rx.breakpoints(initial="2", sm="3", md="4", lg="5", xl="6"),
-                    spacing="4",
-                    width="100%",
-                ),
-                # Empty state
-                rx.vstack(
-                    rx.icon("image_off", size=64, color="gray"),
-                    rx.heading("No Backgrounds", size="6"),
-                    rx.text(
-                        "No background images found. Add some or reseed from filesystem.",
-                        size="3",
-                        color="gray",
-                    ),
-                    spacing="4",
-                    align="center",
-                    padding="8",
-                ),
-            ),
-        ),
-
-        spacing="6",
-        width="100%",
-        align="start",
-    )
-
-
 def admin_backgrounds_page() -> rx.Component:
     """Admin backgrounds management page."""
-    content = rx.container(
-        rx.vstack(
-            backgrounds_list(),
-            add_background_modal(),
-            edit_background_modal(),
-            delete_confirmation_dialog(),
-            spacing="0",
-            width="100%",
+    content = page(
+        page_title(
+            "Backgrounds",
+            "What people can choose from when they make a meme.",
+            rx.button(rx.icon("folder_sync", size=16), "Reseed",
+                      on_click=BackgroundsAdminState.reseed_from_filesystem, variant="soft", size="3"),
+            rx.button(rx.icon("plus", size=18), "Add background",
+                      on_click=BackgroundsAdminState.open_add_modal, size="3"),
         ),
-        max_width="1200px",
-        padding_x=["4", "6", "8"],
-        padding_y="4",
+        messages(BackgroundsAdminState.error_message, BackgroundsAdminState.success_message),
+        rx.cond(
+            BackgroundsAdminState.is_loading,
+            rx.hstack(rx.spinner(size="3"), rx.text("Loading backgrounds"), align="center", spacing="3"),
+            rx.cond(
+                BackgroundsAdminState.backgrounds.length() > 0,
+                rx.box(rx.foreach(BackgroundsAdminState.backgrounds, background_card), class_name="ss-bg-grid"),
+                rx.box("No backgrounds yet. Add one, or reseed from disk.", class_name="ss-panel ss-empty"),
+            ),
+        ),
+        add_background_modal(),
+        edit_background_modal(),
+        delete_confirmation_dialog(),
         on_mount=BackgroundsAdminState.on_mount,
     )
-
     return authenticated_layout(content, current_page="admin/backgrounds")
 
 

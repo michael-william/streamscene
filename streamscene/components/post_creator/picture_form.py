@@ -122,7 +122,7 @@ def picture_form(state) -> rx.Component:
                     rx.cond(
                         state.picture_background != "",
                         rx.hstack(
-                            rx.text("Background:", size="1", color="gray"),
+                            rx.text("Background:", size="1", color="var(--gray-11)"),
                             rx.image(
                                 src=f"/backgrounds/{state.picture_background}",
                                 width="40px",
