@@ -139,6 +139,7 @@ async def serve_upload(file_uuid: str):
 
 
 # Import and include routers
-from .routes import devices
+from .routes import devices, tv
 
 api.include_router(devices.router, prefix="/api/devices", tags=["devices"])
+api.include_router(tv.router, prefix="/tv", include_in_schema=False)

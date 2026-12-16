@@ -368,3 +368,45 @@ class UpdateDeployment(Base):
 
     def __repr__(self):
         return f"<UpdateDeployment(device_id={self.device_id}, update_id={self.update_id}, status={self.status})>"
+
+
+class TvScreen(Base):
+    """A person's TV address and what it shows (core/tv.py)."""
+
+    __tablename__ = "tv_screens"
+
+    id: Mapped[uuid.UUID] = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, unique=True
+    )
+    code: Mapped[str] = Column(String(16), nullable=False, unique=True)  # Last part of the address
+    stream_id: Mapped[uuid.UUID] = Column(
+        UUID(as_uuid=True), ForeignKey("streams.id", ondelete="SET NULL"), nullable=True
+    )
+    interval: Mapped[int] = Column(Integer, default=30, nullable=False)  # Seconds per post
+    post_count: Mapped[int] = Column(Integer, default=10, nullable=False)
+    created_at: Mapped[datetime] = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    def __repr__(self):
+        return f"<TvScreen(id={self.id}, user_id={self.user_id})>"
+
+
+class TvConnection(Base):
+    """One TV that asked to show a TvScreen. Waiting until allowed_at is set."""
+
+    __tablename__ = "tv_connections"
+
+    id: Mapped[uuid.UUID] = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    screen_id: Mapped[uuid.UUID] = Column(
+        UUID(as_uuid=True), ForeignKey("tv_screens.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    token_hash: Mapped[str] = Column(String(64), nullable=False, unique=True)
+    number: Mapped[int] = Column(Integer, nullable=False)  # Shown on the TV while it waits
+    name: Mapped[str] = Column(String(50), nullable=False)  # Guessed from the browser
+    created_at: Mapped[datetime] = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    allowed_at: Mapped[datetime] = Column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[datetime] = Column(DateTime(timezone=True), nullable=True)  # Null = until removed
+    last_seen: Mapped[datetime] = Column(DateTime(timezone=True), nullable=True)
+
+    def __repr__(self):
+        return f"<TvConnection(id={self.id}, screen_id={self.screen_id})>"

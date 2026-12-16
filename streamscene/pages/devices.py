@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from streamscene.core.database import get_db_session
 from streamscene.core import streams as stream_ops
 from streamscene.components.layout import authenticated_layout, messages, page, page_title
+from streamscene.components.tv_card import tv_card, tv_requests
 from .base_state import BaseState
 
 
@@ -740,11 +741,12 @@ def devices_page() -> rx.Component:
     content = page(
         page_title(
             "Devices",
-            "Your frames and the stream each one shows.",
+            "Your frames and TVs, and the stream each one shows.",
             rx.button(rx.icon("refresh_cw", size=16), "Refresh",
                       on_click=DevicesState.load_devices, variant="soft", size="3"),
         ),
         messages(DevicesState.error_message, DevicesState.success_message),
+        tv_requests(),
         rx.cond(
             DevicesState.is_loading,
             rx.hstack(rx.spinner(size="3"), rx.text("Loading devices"), align="center", spacing="3"),
@@ -754,6 +756,7 @@ def devices_page() -> rx.Component:
                 _no_devices(),
             ),
         ),
+        rx.box(tv_card(), class_name="ss-devices"),
         rename_device_modal(),
         rotation_settings_modal(),
         on_mount=DevicesState.on_mount,

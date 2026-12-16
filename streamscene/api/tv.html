@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StreamScene</title>
+<style>
+@font-face{font-family:"DM Sans";src:url(/fonts/dm-sans-latin-opsz-normal.woff2) format("woff2");font-weight:100 1000}
+@font-face{font-family:Newsreader;src:url(/fonts/newsreader-latin-opsz-normal.woff2) format("woff2");font-weight:200 800}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:#000;color:#e8e6e3;overflow:hidden}
+body{font:400 3.4vmin/1.45 "DM Sans",sans-serif}
+#panel{position:absolute;top:0;right:0;bottom:0;left:0;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:8vmin 10vw}
+h1{font:500 7vmin/1.15 Newsreader,Georgia,serif;margin-bottom:3vmin}
+p{max-width:34em;color:#c3bfb9}
+#number{font:500 30vmin/1 Newsreader,Georgia,serif;color:#fff;margin:2vmin 0 4vmin;font-variant-numeric:lining-nums}
+button{font:600 4vmin/1 "DM Sans",sans-serif;margin-top:5vmin;padding:3vmin 6vmin;color:#22100b;background:#ff8066;border:.6vmin solid transparent;border-radius:2vmin;cursor:pointer}
+button:focus,button:hover{border-color:#fff;outline:0}
+#feed img{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity 1.2s}
+#feed img.on{opacity:1}
+video{position:absolute;left:0;bottom:0;width:16px;height:9px;opacity:.02}
+.playing{cursor:none}
+[hidden]{display:none!important}
+</style></head><body>
+<div id="feed"><img alt=""><img alt=""></div>
+<video loop playsinline preload="auto" src="/keep-awake.mp4"></video>
+<div id="panel" role="status"><h1 id="title">StreamScene</h1><div id="number" hidden></div><p id="text"></p><button id="go" hidden></button></div>
+<script>
+(function(){
+// Written for old TV browsers: no modules, no newer syntax
+var base=location.pathname.replace(/\/+$/,''),$=function(i){return document.getElementById(i)};
+var imgs=document.querySelectorAll('#feed img'),video=document.querySelector('video');
+var front=0,posts=[],at=-1,interval=30,playing=false,turn=null,poll=null,shown='';
+
+function ask(method,path,done){
+  var x=new XMLHttpRequest(),over=false;
+  function end(status){if(over)return;over=true;var b=null;try{b=JSON.parse(x.responseText)}catch(e){}done(status,b)}
+  x.open(method,base+path);x.timeout=15000;
+  x.onload=function(){end(x.status)};x.onerror=x.ontimeout=function(){end(0)};
+  x.send();
+}
+function say(title,text,number,button,action){
+  $('panel').hidden=false;document.body.className='';
+  $('title').textContent=title;$('text').textContent=text;
+  $('number').hidden=!number;$('number').textContent=number||'';
+  $('go').hidden=!button;
+  if(button){$('go').textContent=button;$('go').onclick=action;$('go').focus()}
+}
+function later(f,s){clearTimeout(poll);poll=setTimeout(f,s*1000)}
+
+function connect(){
+  ask('POST','/connect',function(status,b){
+    if(status===404)return say('This address doesn\'t work','Check the address on the Devices page in StreamScene.');
+    if(status!==200||!b){say('No connection','Trying again.');return later(connect,10)}
+    if(b.status==='busy'){say('Too many TVs are waiting','Answer them on the Devices page in StreamScene. This TV tries again by itself.');return later(connect,20)}
+    if(b.status==='waiting'){say('Allow this TV','On your phone, open Devices in StreamScene and allow the TV with this number.',b.number);return later(connect,3)}
+    say('Ready','Your pictures will fill the screen.','','Start',start);
+  });
+}
+function start(){
+  playing=true;
+  // Full screen needs a button press. The silent video keeps the TV awake.
+  var r=document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen;
+  if(r)try{var f=r.call(document.documentElement);if(f&&f.catch)f.catch(function(){})}catch(e){}
+  awake();refresh();
+}
+function awake(){
+  var p=video.play();
+  if(p&&p.catch)p.catch(function(){video.muted=true;var q=video.play();if(q&&q.catch)q.catch(function(){})});
+}
+function stop(){playing=false;clearTimeout(turn);clearTimeout(poll);video.pause();clear()}
+function clear(){posts=[];at=-1;shown='';imgs[0].className=imgs[1].className='';imgs[0].onload=imgs[1].onload=null;imgs[0].removeAttribute('src');imgs[1].removeAttribute('src')}
+
+function refresh(){
+  ask('GET','/feed',function(status,b){
+    if(!playing)return;
+    if(status===401||status===404){
+      stop();
+      return say('This TV is disconnected','To use it again, ask to connect and allow it on the Devices page.','','Connect again',connect);
+    }
+    later(refresh,30);
+    if(status!==200||!b)return; // Connection trouble: keep showing what we have
+    var old=posts.map(key).join(),pace=b.interval!==interval,newest=posts.length?key(posts[0]):'';
+    interval=b.interval;posts=b.posts;
+    if(!posts.length){clearTimeout(turn);clear();return say('StreamScene',b.message)}
+    $('panel').hidden=true;document.body.className='playing';
+    if(key(posts[0])!==newest)at=-1; // Something new: show it straight away
+    if(at===-1||old!==posts.map(key).join()){if(at>=posts.length)at=-1;next()}
+    else if(pace)wait();
+  });
+}
+function key(p){return p.id+'?v='+p.version}
+function wait(){clearTimeout(turn);turn=setTimeout(next,interval*1000)}
+function next(){
+  if(!playing||!posts.length)return;
+  at=(at+1)%posts.length;wait();
+  var k=key(posts[at]);
+  if(k===shown)return;
+  var back=imgs[1-front];
+  back.onload=function(){back.onload=null;back.className='on';imgs[front].className='';front=1-front;shown=k};
+  back.src=base+'/image/'+k;
+}
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&playing){awake();refresh()}});
+connect();
+})();
+</script></body></html>
