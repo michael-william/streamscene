@@ -3,7 +3,6 @@
 import logging
 import base64
 import io
-import json
 from pathlib import Path
 from typing import List, Optional
 from uuid import UUID
@@ -15,6 +14,8 @@ from streamscene.core.database import get_db_session
 from streamscene.core import streams as stream_ops
 from streamscene.core.backgrounds import get_all_backgrounds, get_background_path
 from streamscene.core.image_renderer import ImageRenderer, hex_to_rgb
+from streamscene.core.uploads import delete_photo, is_photo_name
+from streamscene.core.paths import WEB_BUILD_DIR
 from streamscene.pages.base_state import BaseState
 from streamscene.components.post_creator.utils import validate_hex_color, format_file_size
 
@@ -63,7 +64,6 @@ class PostCreationState(BaseState):
     uploaded_files: list[str] = []  # Filenames of uploaded images
     image_preview_url: str = ""  # URL to preview uploaded image
     image_bytes: bytes = b""  # Stored for submission
-    upload_result_json: str = ""  # JSON result from custom upload endpoint (deprecated)
     upload_error: str = ""  # Upload error message
 
     # JavaScript upload sync (hidden inputs)
@@ -235,146 +235,8 @@ class PostCreationState(BaseState):
         self.preview_image_data = ""
 
     # ========================================
-    # IMAGE UPLOAD (Picture posts) - Standard Reflex pattern
+    # IMAGE UPLOAD (Picture posts) - photo_editor.js posts to /api/custom-upload
     # ========================================
-
-    def test_upload_button(self):
-        """Simple test to verify event binding works."""
-        print("=" * 80)
-        print("[TEST] BUTTON CLICKED - Event binding IS working!")
-        print("=" * 80)
-        logger.info("[TEST] Button test successful - event binding works")
-        self.error_message = "Test button clicked! Event binding is working."
-        yield
-
-    def test_upload_button_click(self):
-        """Test if the Upload button itself can trigger a handler."""
-        print("=" * 80)
-        print("[UPLOAD BUTTON] CLICKED! This proves the Upload button works.")
-        print("=" * 80)
-        logger.info("[UPLOAD BUTTON] Button clicked successfully")
-        self.error_message = "Upload button clicked! Button itself works fine."
-        yield
-
-    def handle_upload_manual(self):
-        """
-        Handle upload by manually reading from upload directory.
-
-        Bypasses rx.upload_files() entirely - just reads newest file from upload dir.
-        """
-        print("=" * 80)
-        print("[UPLOAD] Manual handler called!")
-        print("=" * 80)
-
-        self.is_uploading_image = True
-        self.error_message = ""
-        yield
-
-        try:
-            upload_dir = rx.get_upload_dir()
-            print(f"[UPLOAD] Upload directory: {upload_dir}")
-
-            # Get all files in upload directory
-            if not upload_dir.exists():
-                print("[UPLOAD] Upload directory doesn't exist!")
-                self.error_message = "Upload directory not found"
-                self.is_uploading_image = False
-                yield
-                return
-
-            files = list(upload_dir.glob("*"))
-            print(f"[UPLOAD] Found {len(files)} files in upload directory")
-
-            if not files:
-                print("[UPLOAD] No files found in upload directory")
-                self.error_message = "No file found - please select a file first"
-                self.is_uploading_image = False
-                yield
-                return
-
-            # Get the most recently modified file
-            latest_file = max(files, key=lambda p: p.stat().st_mtime)
-            print(f"[UPLOAD] Processing latest file: {latest_file.name}")
-
-            # Read file
-            upload_data = latest_file.read_bytes()
-            print(f"[UPLOAD] Read {len(upload_data)} bytes")
-
-            # Validate image
-            try:
-                img = Image.open(io.BytesIO(upload_data))
-                img.verify()
-                print(f"[UPLOAD] Image validated: {img.size}")
-            except Exception as e:
-                print(f"[UPLOAD] Image validation failed: {e}")
-                self.error_message = "Invalid image file"
-                self.is_uploading_image = False
-                yield
-                return
-
-            # Store filename
-            self.uploaded_files = [latest_file.name]
-
-            # Generate preview URL
-            self.image_preview_url = rx.get_upload_url(latest_file.name)
-            print(f"[UPLOAD] Success! File: {latest_file.name}")
-            logger.info(f"[POST_CREATE] Upload complete: {latest_file.name}")
-
-        except Exception as e:
-            print(f"[UPLOAD] Error: {e}")
-            logger.error(f"[POST_CREATE] Upload error: {e}", exc_info=True)
-            self.error_message = f"Upload failed: {str(e)}"
-
-        finally:
-            self.is_uploading_image = False
-            yield
-
-    async def handle_upload(self, files: list[rx.UploadFile]):
-        """Handle image upload - proper Reflex async pattern."""
-        print("=" * 80)
-        print(f"[UPLOAD] Handler called! Files: {len(files) if files else 0}")
-        print("=" * 80)
-
-        if not files:
-            print("[UPLOAD] No files provided")
-            self.error_message = "No file selected"
-            return
-
-        file = files[0]
-        print(f"[UPLOAD] Processing: {file.filename}")
-
-        self.is_uploading_image = True
-        self.error_message = ""
-
-        try:
-            # Read file data
-            upload_data = await file.read()
-            print(f"[UPLOAD] Read {len(upload_data)} bytes")
-
-            # Validate image
-            img = Image.open(io.BytesIO(upload_data))
-            img.verify()
-            print(f"[UPLOAD] Image valid!")
-
-            # Save to upload directory
-            outfile = rx.get_upload_dir() / file.filename
-            outfile.write_bytes(upload_data)
-            print(f"[UPLOAD] Saved to {outfile}")
-
-            # Store filename and generate preview
-            self.uploaded_files = [file.filename]
-            self.image_preview_url = rx.get_upload_url(file.filename)
-
-            print(f"[UPLOAD] SUCCESS! Preview: {self.image_preview_url}")
-            logger.info(f"[POST_CREATE] Upload complete: {file.filename}")
-
-        except Exception as e:
-            print(f"[UPLOAD] Error: {e}")
-            self.error_message = f"Upload failed: {str(e)}"
-            self.uploaded_files = []
-
-        finally:
-            self.is_uploading_image = False
 
     def set_js_uploaded_url(self, url: str):
         """
@@ -407,6 +269,10 @@ class PostCreationState(BaseState):
         """
         logger.info(f"[POST_CREATE] Upload success callback: {filename}")
 
+        if not is_photo_name(filename):
+            self.error_message = "Upload failed. Please try again."
+            return
+
         # Update state immediately (no need to wait for submit)
         self.uploaded_files = [filename]
         self.image_preview_url = file_url
@@ -416,20 +282,19 @@ class PostCreationState(BaseState):
 
         logger.info(f"[POST_CREATE] File synced to state - preview URL: {file_url}")
 
+    def _photo_path(self) -> Optional[Path]:
+        """Uploaded photo on disk. uploaded_files can be set from the browser, so
+        the name is checked every time it is used."""
+        if not self.uploaded_files or not is_photo_name(self.uploaded_files[0]):
+            return None
+        return WEB_BUILD_DIR / "uploads" / self.uploaded_files[0]
+
     def clear_uploaded_image(self):
         """Clear uploaded image and delete from disk."""
         logger.info("[POST_CREATE] Clearing uploaded image")
 
-        # Delete uploaded file from disk
         if self.uploaded_files:
-            filename = self.uploaded_files[0]
-            file_path = rx.get_upload_dir() / filename
-            if file_path.exists():
-                try:
-                    file_path.unlink()
-                    logger.info(f"[POST_CREATE] Deleted uploaded file: {file_path}")
-                except Exception as e:
-                    logger.error(f"[POST_CREATE] Failed to delete file: {e}")
+            delete_photo(self.uploaded_files[0])
 
         # Clear state
         self.image_preview_url = ""
@@ -459,69 +324,6 @@ class PostCreationState(BaseState):
         """Reset picture background to white (default)."""
         self.picture_background = ""
         self.preview_image_data = ""  # Clear preview for regeneration
-
-    def process_upload_result(self, result_json: str):
-        """
-        Process upload result from custom FastAPI endpoint.
-
-        This method receives JSON from the JavaScript upload handler via a hidden input.
-        It handles both successful uploads and errors.
-
-        Args:
-            result_json: JSON string with upload result
-        """
-        import json
-
-        try:
-            data = json.loads(result_json)
-            status = data.get('status')
-
-            # Handle upload start
-            if status == 'uploading':
-                print("[CUSTOM_UPLOAD] Upload starting...")
-                self.is_uploading_image = True
-                self.upload_error = ""
-                return
-
-            # Handle upload result
-            if data.get('success'):
-                filename = data.get('filename', '')
-                url = data.get('url', '')
-                size = data.get('size', 0)
-
-                print(f"[CUSTOM_UPLOAD] Success! File: {filename}, Size: {size} bytes")
-                print(f"[CUSTOM_UPLOAD] URL: {url}")
-
-                # Update state with uploaded file
-                self.uploaded_files = [filename]
-                self.image_preview_url = url
-                self.is_uploading_image = False
-                self.upload_error = ""
-
-                logger.info(f"[POST_CREATE] Upload complete via custom endpoint: {filename}")
-
-            else:
-                error = data.get('error', 'Unknown error')
-                print(f"[CUSTOM_UPLOAD] Error: {error}")
-
-                self.upload_error = f"Upload failed: {error}"
-                self.is_uploading_image = False
-                self.uploaded_files = []
-                self.image_preview_url = ""
-
-                logger.error(f"[POST_CREATE] Upload error: {error}")
-
-        except json.JSONDecodeError as e:
-            print(f"[CUSTOM_UPLOAD] JSON decode error: {e}")
-            logger.error(f"[POST_CREATE] Invalid JSON in upload result: {e}")
-            self.upload_error = "Upload failed: Invalid response"
-            self.is_uploading_image = False
-
-        except Exception as e:
-            print(f"[CUSTOM_UPLOAD] Unexpected error: {e}")
-            logger.error(f"[POST_CREATE] Error processing upload result: {e}", exc_info=True)
-            self.upload_error = f"Upload failed: {str(e)}"
-            self.is_uploading_image = False
 
     # ========================================
     # COLOR CUSTOMIZATION
@@ -630,17 +432,14 @@ class PostCreationState(BaseState):
 
             # Render based on post type
             if self.post_type == "picture":
-                if not self.uploaded_files:
+                uploaded_file_path = self._photo_path()
+                if not uploaded_file_path:
                     logger.warning("[POST_CREATE] No image to preview")
                     self.error_message = "Please upload an image to see preview"
                     self.preview_image_data = ""
                     self.is_generating_preview = False
                     yield
                     return
-
-                # Get uploaded file path
-                filename = self.uploaded_files[0]
-                uploaded_file_path = Path(".web/build/client/uploads") / filename
 
                 # Get background path if selected
                 picture_bg_path = None
@@ -783,10 +582,10 @@ class PostCreationState(BaseState):
             # Read image bytes from uploaded file if picture post
             image_bytes = b""
             if self.post_type == "picture":
-                filename = self.uploaded_files[0]
-                # Files are saved to .web/build/client/uploads/ by custom upload endpoint
-                from streamscene.core.paths import WEB_BUILD_DIR
-                uploaded_file_path = WEB_BUILD_DIR / "uploads" / filename
+                uploaded_file_path = self._photo_path()
+                if not uploaded_file_path:
+                    self.error_message = "Please choose the photo again"
+                    return
 
                 logger.info(f"[POST_CREATE] Reading uploaded file: {uploaded_file_path}")
                 with open(uploaded_file_path, 'rb') as f:
@@ -841,12 +640,8 @@ class PostCreationState(BaseState):
                 logger.info(f"[POST_CREATE] Post created successfully: {post.id}")
 
                 # Delete uploaded file after successful post creation
-                if uploaded_file_path and uploaded_file_path.exists():
-                    try:
-                        uploaded_file_path.unlink()
-                        logger.info(f"[POST_CREATE] Deleted uploaded file: {uploaded_file_path}")
-                    except Exception as cleanup_err:
-                        logger.error(f"[POST_CREATE] Failed to delete uploaded file: {cleanup_err}")
+                if uploaded_file_path:
+                    delete_photo(uploaded_file_path.name)
 
                 # Set success message
                 self.success_message = "Post created successfully!"
@@ -864,6 +659,9 @@ class PostCreationState(BaseState):
 
                 # Auto-dismiss success message after 5 seconds
                 yield from self.auto_dismiss_success()
+
+        except PermissionError as e:
+            self.error_message = str(e)
 
         except Exception as e:
             logger.error(f"[POST_CREATE] Error creating post: {e}", exc_info=True)

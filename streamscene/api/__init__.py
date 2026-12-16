@@ -1,13 +1,13 @@
 """FastAPI application for REST API endpoints."""
 
 import uuid
-from pathlib import Path
 from fastapi import FastAPI, File, UploadFile, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 import reflex as rx
 
 from streamscene.core.paths import WEB_BUILD_DIR, WEB_PUBLIC_DIR
+from streamscene.core.uploads import photo_extension
 
 # Create FastAPI app
 api = FastAPI(
@@ -67,6 +67,10 @@ async def custom_upload(
         if len(contents) > 5_000_000:
             raise HTTPException(status_code=400, detail="File too large (max 5MB)")
 
+        file_extension = photo_extension(contents)
+        if not file_extension:
+            raise HTTPException(status_code=400, detail="File must be a JPEG, PNG, GIF or WebP image")
+
         # Save to both public (for persistence) and build (for immediate access)
         public_dir = WEB_PUBLIC_DIR / "uploads"
         build_dir = WEB_BUILD_DIR / "uploads"
@@ -74,7 +78,6 @@ async def custom_upload(
         build_dir.mkdir(parents=True, exist_ok=True)
 
         # Generate safe unique filename (extension for filesystem)
-        file_extension = Path(file.filename).suffix if file.filename else '.jpg'
         file_uuid = str(uuid.uuid4())
         safe_filename = f"{file_uuid}{file_extension}"
 

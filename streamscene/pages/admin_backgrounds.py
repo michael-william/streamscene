@@ -20,6 +20,7 @@ from streamscene.core.backgrounds import (
 )
 from streamscene.core.paths import WEB_BUILD_DIR, WEB_PUBLIC_DIR
 from streamscene.components.layout import authenticated_layout, messages, page, page_title
+from streamscene.core.uploads import is_photo_name
 from .base_state import BaseState
 
 
@@ -73,6 +74,9 @@ class BackgroundsAdminState(BaseState):
 
     def load_backgrounds(self):
         """Load all backgrounds (including inactive)."""
+        if not self.user_id:
+            return
+
         print("[BACKGROUNDS] load_backgrounds() called")
 
         self.is_loading = True
@@ -128,9 +132,12 @@ class BackgroundsAdminState(BaseState):
 
     def save_new_background(self):
         """Create new background from uploaded file."""
+        if not self.user_id:
+            return
+
         print(f"[BACKGROUNDS] Saving new background: {self.js_uploaded_filename}")
 
-        if not self.js_uploaded_filename:
+        if not is_photo_name(self.js_uploaded_filename):
             self.error_message = "Please upload an image first"
             return
 
@@ -236,6 +243,9 @@ class BackgroundsAdminState(BaseState):
 
     def save_edit_background(self):
         """Update existing background."""
+        if not self.user_id:
+            return
+
         print(f"[BACKGROUNDS] Saving edit for {self.edit_background_id}")
 
         if not self.edit_background_id:
@@ -288,6 +298,9 @@ class BackgroundsAdminState(BaseState):
 
     def toggle_active(self, background_id: str):
         """Quick toggle active status."""
+        if not self.user_id:
+            return
+
         print(f"[BACKGROUNDS] Toggling active for {background_id}")
 
         bg = next((b for b in self.backgrounds if b["id"] == background_id), None)
@@ -332,6 +345,9 @@ class BackgroundsAdminState(BaseState):
 
     def confirm_delete(self):
         """Delete background (DB record only, keeps file)."""
+        if not self.user_id:
+            return
+
         print(f"[BACKGROUNDS] Deleting {self.delete_background_id}")
 
         if not self.delete_background_id:
@@ -370,6 +386,9 @@ class BackgroundsAdminState(BaseState):
 
     def reseed_from_filesystem(self):
         """Scan filesystem and add missing backgrounds."""
+        if not self.user_id:
+            return
+
         print("[BACKGROUNDS] Reseeding from filesystem")
 
         self.error_message = ""

@@ -8,6 +8,7 @@ import reflex as rx
 from streamscene.core.database import get_db_session
 from streamscene.core import streams as stream_ops
 from streamscene.components.layout import authenticated_layout, messages, page, page_title
+from streamscene.core.auth import is_stream_owner
 from .base_state import BaseState
 
 
@@ -66,9 +67,6 @@ class StreamsState(BaseState):
     def on_mount(self):
         """Load user's streams when page loads."""
         print(f"[STREAMS] on_mount() called")
-        print(f"[STREAMS] user_id from cookie: '{self.user_id}'")
-        print(f"[STREAMS] user_id type: {type(self.user_id)}")
-        print(f"[STREAMS] user_id bool: {bool(self.user_id)}")
 
         # Check if user is authenticated (cookie auto-loaded)
         if not self.user_id:
@@ -80,7 +78,6 @@ class StreamsState(BaseState):
 
     def load_owned_streams(self):
         """Load streams owned by the user."""
-        print(f"[LOAD_OWNED] Called with user_id: '{self.user_id}'")
 
         if not self.user_id:
             print(f"[LOAD_OWNED] user_id is empty, returning")
@@ -128,7 +125,6 @@ class StreamsState(BaseState):
 
     def load_subscribed_streams(self):
         """Load streams user is subscribed to."""
-        print(f"[LOAD_SUBSCRIBED] Called with user_id: '{self.user_id}'")
 
         if not self.user_id:
             print(f"[LOAD_SUBSCRIBED] user_id is empty, returning")
@@ -229,6 +225,12 @@ class StreamsState(BaseState):
 
         try:
             with get_db_session() as session:
+                # Private streams are joined by invitation, not by knowing their id
+                stream = stream_ops.get_stream_by_id(session, stream_uuid)
+                if not stream or not stream.is_public:
+                    self.error_message = "Stream not found"
+                    return
+
                 stream_ops.subscribe_to_stream(session, user_uuid, stream_uuid)
                 session.commit()
 
@@ -487,6 +489,10 @@ class StreamsState(BaseState):
 
         try:
             with get_db_session() as session:
+                if not self.user_id or not is_stream_owner(session, UUID(self.user_id), stream_uuid):
+                    self.error_message = "Only the owner can edit this stream"
+                    return
+
                 stream = stream_ops.update_stream(
                     session,
                     stream_id=stream_uuid,
@@ -545,6 +551,10 @@ class StreamsState(BaseState):
 
         try:
             with get_db_session() as session:
+                if not self.user_id or not is_stream_owner(session, UUID(self.user_id), stream_uuid):
+                    self.error_message = "Only the owner can delete this stream"
+                    return
+
                 success = stream_ops.delete_stream(session, stream_uuid)
 
                 if not success:

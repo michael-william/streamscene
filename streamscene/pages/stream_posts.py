@@ -186,7 +186,7 @@ class StreamPostsState(BaseState):
                     {
                         "id": str(post.id),
                         "text_content": post.text_content,
-                        "author_id": str(post.author_id),
+                        "is_mine": post.author_id == user_uuid,
                         "created_at": post.created_at.strftime("%-d %b %Y"),
                         "thumb": post_thumbnail(post.processed_image_path),
                         "author_name": (
@@ -427,7 +427,7 @@ def post_card(post: dict) -> rx.Component:
                 min_width="0",
             ),
             rx.cond(
-                post["author_id"] == StreamPostsState.user_id,
+                post["is_mine"],
                 rx.box(
                     rx.cond(
                         post["can_edit"],

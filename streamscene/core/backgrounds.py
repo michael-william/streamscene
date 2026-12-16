@@ -40,7 +40,8 @@ def get_background_path(filename: str) -> Path:
         FileNotFoundError: If background doesn't exist
     """
     path = BACKGROUNDS_DIR / filename
-    if not path.exists():
+    # The name can come from the browser: stay inside the folder
+    if Path(filename).name != filename or not path.is_file():
         raise FileNotFoundError(f"Background image not found: {filename}")
     return path
 

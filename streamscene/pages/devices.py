@@ -193,6 +193,12 @@ class DevicesState(BaseState):
             device_uuid = UUID(self.rename_device_id)
 
             with get_db_session() as session:
+                if not self.user_id or not stream_ops.can_user_manage_device(
+                    session, UUID(self.user_id), device_uuid
+                ):
+                    self.error_message = "Device not found"
+                    return
+
                 device = stream_ops.update_device_nickname(
                     session,
                     device_id=device_uuid,
@@ -290,6 +296,12 @@ class DevicesState(BaseState):
                 interval_seconds = self.rotation_value * 60
 
             with get_db_session() as session:
+                if not self.user_id or not stream_ops.can_user_manage_device(
+                    session, UUID(self.user_id), device_uuid
+                ):
+                    self.error_message = "Device not found"
+                    return
+
                 device = stream_ops.update_device_rotation(
                     session,
                     device_id=device_uuid,
@@ -339,6 +351,18 @@ class DevicesState(BaseState):
             stream_uuid = UUID(stream_id) if stream_id and stream_id != "none" else None
 
             with get_db_session() as session:
+                if not self.user_id or not stream_ops.can_user_manage_device(
+                    session, UUID(self.user_id), device_uuid
+                ):
+                    self.error_message = "Device not found"
+                    return
+
+                if stream_uuid and not stream_ops.can_user_view_stream(
+                    session, UUID(self.user_id), stream_uuid
+                ):
+                    self.error_message = "You don't have permission to view this stream"
+                    return
+
                 device = stream_ops.update_device_stream(
                     session,
                     device_id=device_uuid,

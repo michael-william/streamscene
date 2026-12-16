@@ -30,7 +30,6 @@ class CallbackState(BaseState):
             code = query_params.get("code", [""])[0] if query_params else ""
 
         print(f"DEBUG: Callback page loaded")
-        print(f"DEBUG: Authorization code: {code[:20] if code else 'NONE'}...")
 
         if code:
             return self.handle_callback(code)
@@ -112,8 +111,8 @@ class CallbackState(BaseState):
                 )
                 session.commit()
 
-                # Store user ID in cookie (automatically synced to browser)
-                self.user_id = str(user.id)
+                # Signed cookie (automatically synced to browser)
+                self._sign_in(user.id)
 
             # Came from scanning a device QR while logged out: finish that
             # registration instead of dropping the user on the dashboard.

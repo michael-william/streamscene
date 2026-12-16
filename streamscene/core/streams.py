@@ -420,8 +420,12 @@ def create_post(
         Post: The created post instance
 
     Raises:
+        PermissionError: If the author may not post to this stream
         ValueError: If required fields are missing or invalid
     """
+    if not can_user_post_to_stream(session, author_id, stream_id):
+        raise PermissionError("You don't have permission to post to this stream")
+
     # Validate text length
     if text_content and len(text_content) > 160:
         raise ValueError("Text content must be 160 characters or less")
@@ -919,6 +923,12 @@ def can_user_post_to_stream(session: Session, user_id: UUID, stream_id: UUID) ->
     # Check if user has approved subscription
     subscription = get_subscription(session, user_id, stream_id)
     return subscription is not None and subscription.is_approved
+
+
+def can_user_manage_device(session: Session, user_id: UUID, device_id: UUID) -> bool:
+    """Only the person who registered a frame can change it."""
+    device = get_device_by_id(session, device_id)
+    return device is not None and device.user_id == user_id
 
 
 def can_user_edit_post(session: Session, user_id: UUID, post_id: UUID) -> bool:

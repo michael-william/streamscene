@@ -1,12 +1,16 @@
 """Upload utilities for handling file uploads."""
 
+import io
 import os
+import re
 import time
 from pathlib import Path
 from typing import Optional
 from uuid import UUID
 
 from PIL import Image, ImageOps
+
+from .paths import WEB_BUILD_DIR, WEB_PUBLIC_DIR
 
 
 UPLOAD_BASE_PATH = os.getenv("UPLOAD_PATH", "/var/lib/streamscene/uploads")
@@ -130,3 +134,39 @@ def get_profile_picture_url(relative_path: Optional[str]) -> Optional[str]:
     # Return path relative to uploads directory
     # In production, this would be served by nginx or a CDN
     return f"/uploads/{relative_path}"
+
+
+# ============================================================================
+# PHOTOS WAITING TO BE POSTED (/api/custom-upload)
+# ============================================================================
+
+# Formats the server accepts, with the extension it stores them under. The name and
+# type sent by the browser are not trusted: a stored .html would run as a page here.
+PHOTO_EXTENSIONS = {"JPEG": ".jpg", "PNG": ".png", "GIF": ".gif", "WEBP": ".webp"}
+
+_PHOTO_NAME = re.compile(
+    r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.(?:jpe?g|png|gif|webp)"
+)
+
+
+def photo_extension(contents: bytes) -> Optional[str]:
+    """Extension for an image's real format, or None if it is not one we accept."""
+    try:
+        with Image.open(io.BytesIO(contents)) as image:
+            return PHOTO_EXTENSIONS.get(image.format)
+    except Exception:
+        return None
+
+
+def is_photo_name(filename: str) -> bool:
+    """True for a name made by /api/custom-upload. Guards file names coming back
+    from the browser before they are opened or deleted."""
+    return bool(_PHOTO_NAME.fullmatch(filename))
+
+
+def delete_photo(filename: str) -> None:
+    """Remove both copies of an uploaded photo. They are served without sign-in, so
+    they should not outlive the post form."""
+    if is_photo_name(filename):
+        for folder in (WEB_BUILD_DIR, WEB_PUBLIC_DIR):
+            (folder / "uploads" / filename).unlink(missing_ok=True)
