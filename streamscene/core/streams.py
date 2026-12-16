@@ -1111,6 +1111,17 @@ def get_device_content(session: Session, device_id: UUID, rotation_index: int = 
             "posted_at": utc_now(),
         }
 
+    # Checked every time: the owner may have lost access since choosing this stream
+    if not can_user_view_stream(session, device.user_id, stream.id):
+        return {
+            "has_content": False,
+            "content_type": "text",
+            "text_content": "This stream is no longer shared with you. Choose another under Devices.",
+            "post_id": None,
+            "stream_name": "System",
+            "posted_at": utc_now(),
+        }
+
     # Determine which post to return based on rotation settings
     if device.rotation_enabled:
         # Rotation mode: get multiple posts and return one by index

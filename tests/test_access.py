@@ -91,3 +91,41 @@ def test_delete_photo_removes_both_copies(tmp_path, monkeypatch):
     for folder in (build, public):
         assert not (folder / "uploads" / name).exists()
         assert (folder / "secret").exists()
+
+
+def test_device_stops_showing_a_stream_its_owner_lost(session, sample_stream, sample_user2):
+    sample_stream.is_public = False
+    device, _ = streams.register_device(session, uuid4(), sample_user2.id)
+    device.current_stream_id = sample_stream.id
+    streams.subscribe_to_stream(session, sample_user2.id, sample_stream.id)
+    post = models.Post(
+        stream_id=sample_stream.id, author_id=sample_stream.owner_id, text_content="private"
+    )
+    session.add(post)
+    session.commit()
+
+    for rotation in (False, True):
+        device.rotation_enabled = rotation
+        assert streams.get_device_content(session, device.id)["text_content"] == "private"
+
+    streams.unsubscribe_from_stream(session, sample_user2.id, sample_stream.id)
+    for rotation in (False, True):
+        device.rotation_enabled = rotation
+        content = streams.get_device_content(session, device.id)
+        assert not content["has_content"]
+        assert "private" not in str(content)
+        assert content["stream_name"] == "System"
+
+
+def test_other_websites_cannot_call_the_server(monkeypatch):
+    import runpy
+
+    from streamscene.api import api
+
+    assert not api.user_middleware  # an extra CORS rule here would widen the one below
+    monkeypatch.delenv("ALLOWED_ORIGINS", raising=False)
+    config = runpy.run_path("rxconfig.py")["config"]
+    assert set(config.cors_allowed_origins) == {
+        "https://streamscene.dataandstories.com",
+        "http://streamscene.dataandstories.com",
+    }

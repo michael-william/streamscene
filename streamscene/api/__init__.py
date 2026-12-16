@@ -2,7 +2,6 @@
 
 import uuid
 from fastapi import FastAPI, File, UploadFile, Header, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse
 import reflex as rx
 
@@ -16,14 +15,7 @@ api = FastAPI(
     description="REST API for StreamScene device communication and management",
 )
 
-# Configure CORS - adjust for production
-api.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],  # TODO: Configure appropriately for production
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# No CORS here: Reflex adds it when it mounts this app (cors_allowed_origins in rxconfig.py)
 
 
 # Health check endpoint
