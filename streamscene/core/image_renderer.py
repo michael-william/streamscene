@@ -398,6 +398,9 @@ class ImageRenderer:
         else:
             raise ValueError("Must provide either image_path or image parameter")
 
+        # Phones store portrait photos sideways plus an EXIF "rotate me" tag
+        uploaded_img = ImageOps.exif_transpose(uploaded_img)
+
         # Create canvas - use background if provided, else white
         if background_path:
             canvas = Image.open(background_path).convert("RGB")

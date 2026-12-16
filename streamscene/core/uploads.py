@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Optional
 from uuid import UUID
 
-from PIL import Image
+from PIL import Image, ImageOps
 
 
 UPLOAD_BASE_PATH = os.getenv("UPLOAD_PATH", "/var/lib/streamscene/uploads")
@@ -55,6 +55,9 @@ def save_profile_picture(user_id: UUID, file_path: str) -> Optional[str]:
     # Open and process image
     try:
         with Image.open(file_path) as img:
+            # Saving drops the EXIF rotation tag, so apply it to the pixels first
+            img = ImageOps.exif_transpose(img)
+
             # Convert to RGB (removes alpha channel if present)
             if img.mode in ("RGBA", "LA", "P"):
                 rgb_img = Image.new("RGB", img.size, (255, 255, 255))
