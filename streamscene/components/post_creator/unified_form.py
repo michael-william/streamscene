@@ -85,18 +85,9 @@ def _image_upload_section(state) -> rx.Component:
                             Select Image
                         </button>
                         <p style="color: var(--gray-11); font-size: 0.875em; margin: 0.5em 0;">Click to select an image</p>
-                        <div id="picture-loading" style="display: none; margin-top: 1em;">
-                            <div style="border: 3px solid var(--gray-6); border-top: 3px solid var(--accent-9); border-radius: 50%; width: 30px; height: 30px; animation: spin 1s linear infinite; margin: 0 auto;"></div>
-                        </div>
                         <div id="picture-error-message" style="display: none; color: var(--red-11); font-size: 0.875em; margin-top: 1em;"></div>
                     </div>
                 </div>
-                <style>
-                    @keyframes spin {
-                        0% { transform: rotate(0deg); }
-                        100% { transform: rotate(360deg); }
-                    }
-                </style>
             """),
         ),
 
@@ -115,6 +106,15 @@ def _image_upload_section(state) -> rx.Component:
                 # Action buttons
                 rx.hstack(
                     rx.button(
+                        rx.icon("crop", size=14),
+                        "Adjust photo",
+                        on_click=rx.call_script(
+                            "window.ssAdjustPhoto && window.ssAdjustPhoto(" + state.image_preview_url.to_string() + ")"
+                        ),
+                        variant="soft",
+                        size="2",
+                    ),
+                    rx.button(
                         "Remove Image",
                         on_click=state.clear_uploaded_image,
                         color_scheme="red",
@@ -132,6 +132,7 @@ def _image_upload_section(state) -> rx.Component:
                         size="2",
                     ),
                     spacing="2",
+                    wrap="wrap",
                 ),
                 # Show selected background indicator
                 rx.cond(
@@ -164,86 +165,8 @@ def _image_upload_section(state) -> rx.Component:
         # Background selector modal for picture posts
         _picture_bg_modal(state),
 
-        # JavaScript to handle upload via custom endpoint
-        rx.script("""
-            (function() {
-                const fileInput = document.getElementById('picture-upload-input');
-                const errorDiv = document.getElementById('picture-error-message');
-                const loadingDiv = document.getElementById('picture-loading');
-
-                if (!fileInput || fileInput.hasAttribute('data-listener-attached')) return;
-                fileInput.setAttribute('data-listener-attached', 'true');
-
-                fileInput.addEventListener('change', async (e) => {
-                    const file = e.target.files[0];
-                    if (!file) return;
-
-                    console.log('[UPLOAD] File selected:', file.name);
-
-                    // Show loading state
-                    if (loadingDiv) loadingDiv.style.display = 'block';
-                    if (errorDiv) errorDiv.style.display = 'none';
-
-                    try {
-                        const formData = new FormData();
-                        formData.append('file', file);
-
-                        const response = await fetch('/api/custom-upload', {
-                            method: 'POST',
-                            body: formData
-                        });
-
-                        const data = await response.json();
-                        console.log('[UPLOAD] Upload complete:', data);
-
-                        if (data.success) {
-                            // Update hidden inputs to trigger Reflex state changes
-                            const filenameInput = document.getElementById('js-uploaded-filename');
-                            const urlInput = document.getElementById('js-uploaded-url');
-
-                            if (filenameInput && urlInput) {
-                                console.log('[UPLOAD] Setting filename:', data.filename);
-
-                                // Set filename first with React-compatible approach
-                                const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;
-                                nativeInputValueSetter.call(filenameInput, data.filename);
-                                filenameInput.dispatchEvent(new Event('input', { bubbles: true }));
-
-                                // Small delay then set URL (this triggers the sync)
-                                setTimeout(() => {
-                                    console.log('[UPLOAD] Setting URL:', data.url);
-                                    nativeInputValueSetter.call(urlInput, data.url);
-                                    urlInput.dispatchEvent(new Event('input', { bubbles: true }));
-                                    console.log('[UPLOAD] Both values set, Reflex should sync now');
-                                }, 50);
-                            } else {
-                                console.error('[UPLOAD] Hidden inputs not found!');
-                            }
-
-                            if (errorDiv) errorDiv.style.display = 'none';
-                        } else {
-                            // Show error
-                            if (errorDiv) {
-                                errorDiv.textContent = `Upload failed: ${data.error || 'Unknown error'}`;
-                                errorDiv.style.display = 'block';
-                            }
-                        }
-
-                        // Clear file input for next upload
-                        fileInput.value = '';
-
-                    } catch (error) {
-                        console.error('[UPLOAD] Error:', error);
-                        if (errorDiv) {
-                            errorDiv.textContent = `Upload failed: ${error.message}`;
-                            errorDiv.style.display = 'block';
-                        }
-                    } finally {
-                        if (loadingDiv) loadingDiv.style.display = 'none';
-                    }
-                });
-            })();
-        """),
+        # Fits, crops and uploads the photo, then fills the two hidden inputs above
+        rx.script(src="/photo_editor.js"),
 
         spacing="3",
         width="100%",

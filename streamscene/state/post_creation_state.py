@@ -410,6 +410,7 @@ class PostCreationState(BaseState):
         # Update state immediately (no need to wait for submit)
         self.uploaded_files = [filename]
         self.image_preview_url = file_url
+        self.preview_image_data = ""  # it shows the photo as it was before
         self.is_uploading_image = False
         self.upload_error = ""
 
