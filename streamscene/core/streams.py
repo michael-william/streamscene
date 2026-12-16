@@ -43,9 +43,9 @@ TV_SCALE = 2.25  # 1800x1080, which fills the height of a full HD screen
 
 
 @lru_cache
-def get_renderer(scale: float = 1) -> ImageRenderer:
+def get_renderer(scale: float = 1, soft_shadow: bool = False) -> ImageRenderer:
     """Get shared ImageRenderer instance."""
-    return ImageRenderer(scale=scale)
+    return ImageRenderer(scale=scale, soft_shadow=soft_shadow)
 
 
 # ============================================================================
@@ -117,7 +117,7 @@ def render_tv_image(post: Post, stream_name: str, author_name: str, image_path: 
     # Written under another name first, so a TV never loads half a picture
     part = path.with_suffix(".part")
     try:
-        picture = render_post_image(post, stream_name, author_name, scale=TV_SCALE)
+        picture = render_post_image(post, stream_name, author_name, scale=TV_SCALE, soft_shadow=True)
         picture.save(part, "JPEG", quality=92, subsampling=0)
         part.replace(path)
     finally:
@@ -166,6 +166,7 @@ def render_post_image(
     stream_name: str,
     author_name: str,
     scale: float = 1,
+    soft_shadow: bool = False,
 ) -> Image.Image:
     """
     Draw a post at 800x480 times scale.
@@ -175,6 +176,7 @@ def render_post_image(
         stream_name: Stream display name
         author_name: Author display name
         scale: Enlargement of the 800x480 layout
+        soft_shadow: Put a soft shadow behind text instead of the post's outline
 
     Returns:
         The picture
@@ -182,7 +184,7 @@ def render_post_image(
     Raises:
         ValueError: If post type is invalid or required fields missing
     """
-    renderer = get_renderer(scale)
+    renderer = get_renderer(scale, soft_shadow)
 
     # Parse colors
     text_color = hex_to_rgb(post.text_color)

@@ -88,8 +88,9 @@ def parse_markdown_to_plain_text(text: str) -> str:
 class ImageRenderer:
     """Renders StreamScene posts using PIL: 800x480 for frames, or the same layout enlarged."""
 
-    def __init__(self, fonts_dir: str | Path = FONTS_DIR, scale: float = 1):
-        """Initialize renderer with font directory and enlargement."""
+    def __init__(self, fonts_dir: str | Path = FONTS_DIR, scale: float = 1, soft_shadow: bool = False):
+        """Initialize renderer. soft_shadow replaces the text outline, for screens that can show it."""
+        self.soft_shadow = soft_shadow
         self.fonts_dir = Path(fonts_dir)
         self._font_cache = {}
         self.scale = scale
@@ -357,6 +358,10 @@ class ImageRenderer:
         x, y = position
         outline_width = self._px(outline_width)
 
+        if self.soft_shadow:
+            self._draw_soft_shadow(draw, position, text, font, text_color, anchor)
+            outline_width = 0
+
         # Draw outline (8-directional)
         for dx in [-outline_width, 0, outline_width]:
             for dy in [-outline_width, 0, outline_width]:
@@ -379,6 +384,37 @@ class ImageRenderer:
             fill=text_color,
             align="center"
         )
+
+    def _draw_soft_shadow(
+        self,
+        draw: ImageDraw.Draw,
+        position: Tuple[int, int],
+        text: str,
+        font: ImageFont.FreeTypeFont,
+        text_color: Tuple[int, int, int],
+        anchor: str
+    ):
+        """Blur a shadow behind text: dark for light text, light for dark text."""
+        if not text.strip():
+            return
+        room = self._px(24)  # for the blur to fade out in
+        left, top, right, bottom = draw.multiline_textbbox(position, text, font=font, anchor=anchor, align="center")
+        left, top = int(left) - room, int(top) - room
+        shape = Image.new("L", (int(right) + room - left, int(bottom) + room - top), 0)
+        ImageDraw.Draw(shape).multiline_text(
+            (position[0] - left, position[1] - top),
+            text,
+            font=font,
+            anchor=anchor,
+            fill=255,
+            align="center",
+            stroke_width=self._px(1)
+        )
+        color = shadow_color(text_color)
+        # A wide, faint layer for busy backgrounds and a tight one for the letter edges
+        for blur, strength in ((8, 1.2), (2, 0.7)):
+            layer = shape.filter(ImageFilter.GaussianBlur(self._px(blur)))
+            draw.bitmap((left, top), layer.point(lambda v: min(255, round(v * strength))), fill=color)
 
     def render_picture_post(
         self,
@@ -658,6 +694,16 @@ class ImageRenderer:
 
 
 # Utility functions for color conversion
+
+def shadow_color(text_color: Tuple[int, int, int]) -> Tuple[int, int, int]:
+    """Black or white, whichever contrasts more with the text (WCAG relative luminance)."""
+    r, g, b = (
+        c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+        for c in (v / 255 for v in text_color)
+    )
+    # 0.179 is where black and white contrast equally
+    return (0, 0, 0) if 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 else (255, 255, 255)
+
 
 def hex_to_rgb(hex_color: str) -> Tuple[int, int, int]:
     """Convert hex color (#RRGGBB) to RGB tuple."""

@@ -6,6 +6,7 @@ import pytest
 from PIL import Image
 
 from streamscene.core import models, streams, tv
+from streamscene.core.image_renderer import hex_to_rgb, rgb_to_hex, shadow_color
 
 
 @pytest.fixture
@@ -60,3 +61,24 @@ def test_a_failed_tv_picture_does_not_lose_the_post(session, sample_stream, fold
     post = share(session, sample_stream, background_name="black.png")
     assert tv.get_picture(post).name.endswith(".png")
     assert session.query(models.Post).count() == 1
+
+
+def test_only_the_tv_picture_swaps_the_outline_for_a_shadow(session, sample_stream, folder):
+    post = share(
+        session, sample_stream, background_name="black.png", text_color="#FFFFFF", outline_color="#FF0000"
+    )
+
+    def has_red(path):
+        pixels = Image.open(path).convert("RGB").resize((800, 480)).tobytes()
+        return any(r > 150 and g < 80 and b < 80 for r, g, b in zip(pixels[::3], pixels[1::3], pixels[2::3]))
+
+    assert has_red(post.processed_image_path)
+    assert not has_red(tv.get_picture(post))
+
+
+@pytest.mark.parametrize("text, shadow", [
+    ("#FFFFFF", "#000000"), ("#FFFF00", "#000000"), ("#FF0000", "#000000"),
+    ("#000000", "#ffffff"), ("#0000FF", "#ffffff"),
+])
+def test_shadow_contrasts_with_the_text(text, shadow):
+    assert rgb_to_hex(shadow_color(hex_to_rgb(text))) == shadow
