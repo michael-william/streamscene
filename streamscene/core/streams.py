@@ -8,7 +8,7 @@ import hashlib
 import io
 import os
 
-from PIL import Image
+from PIL import Image, ImageOps
 from sqlalchemy.orm import Session, joinedload
 from sqlalchemy import and_, or_, desc
 
@@ -73,7 +73,8 @@ def save_uploaded_image(image_bytes: bytes, post_id: UUID) -> str:
         raise ValueError(f"Invalid image file: {e}")
 
     # Re-open image (verify() closes it)
-    img = Image.open(io.BytesIO(image_bytes))
+    # Saving drops the EXIF rotation tag, so apply it to the pixels first
+    img = ImageOps.exif_transpose(Image.open(io.BytesIO(image_bytes)))
 
     # Convert RGBA to RGB if needed
     if img.mode == "RGBA":
