@@ -137,7 +137,7 @@ def callback() -> rx.Component:
             CallbackState.error_message,
             # Error state
             rx.vstack(
-                rx.heading("Authentication Error", size="7", color="red"),
+                rx.heading("Authentication Error", size="7", color="var(--red-11)"),
                 rx.text(CallbackState.error_message),
                 rx.link(
                     rx.button("Back to Home"),

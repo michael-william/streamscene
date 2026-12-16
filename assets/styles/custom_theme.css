@@ -1,200 +1,303 @@
-/* Custom Theme Colors for StreamScene */
+/* StreamScene theme: Harbour Ink + Coral. System borrowed from The Menus, accent is StreamScene's own
+   (the-menus: app/src/client/Main.css and docs/brand/README.md).
 
-/* Light Mode */
+   60 cool white base, 30 Ink (navy in dark mode), 10 Coral.
+   Coral is for the primary action and the current tab only, always with an Ink label:
+   white on Coral fails contrast. Status colours never use it; danger is crimson so it stays apart from Coral.
+
+   How it works: section 2 holds the brand tokens, section 3 maps them onto the Radix scales
+   that Reflex components read. Radix sits in a CSS layer, so these unlayered rules win.
+   Change a colour in section 2 and every component follows. */
+
+/* ── 1. Fonts (self-hosted) ─────────────────────────────────────────── */
+@font-face { font-family: "DM Sans Variable"; src: url("/fonts/dm-sans-latin-ext-opsz-normal.woff2") format("woff2"); font-weight: 100 1000; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family: "DM Sans Variable"; src: url("/fonts/dm-sans-latin-opsz-normal.woff2") format("woff2"); font-weight: 100 1000; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+@font-face { font-family: "Newsreader Variable"; src: url("/fonts/newsreader-latin-ext-opsz-normal.woff2") format("woff2"); font-weight: 200 800; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family: "Newsreader Variable"; src: url("/fonts/newsreader-latin-opsz-normal.woff2") format("woff2"); font-weight: 200 800; font-display: swap; unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215; }
+
+/* ── 2. Brand tokens ────────────────────────────────────────────────── */
 :root, .light, .light-theme {
-  /* Primary Purple */
-  --accent-1: #f9f5ff;
-  --accent-2: #f3ebff;
-  --accent-3: #e9d5ff;
-  --accent-4: #d8b4fe;
-  --accent-5: #c084fc;
-  --accent-6: #a855f7;
-  --accent-7: #9333ea;
-  --accent-8: #7e22ce;
-  --accent-9: #BB86FC;  /* Primary accent - 200 */
-  --accent-10: #6b21a8;
-  --accent-11: #581c87;
-  --accent-12: #3b0764;
+  --ss-brand: #181d27;                     /* Harbour Ink */
+  --ss-brand-shade: hsl(220 16% 20%);      /* hover / current item on the brand colour */
+  --ss-brand-line: hsl(220 16% 22%);
+  --ss-brand-muted: hsl(218 40% 85%);      /* secondary text on the brand colour */
 
-  /* Secondary Teal (for special accents like FAB) */
-  --teal-1: #f0fdfa;
-  --teal-2: #ccfbf1;
-  --teal-3: #99f6e4;
-  --teal-4: #5eead4;
-  --teal-5: #2dd4bf;
-  --teal-6: #14b8a6;
-  --teal-7: #0d9488;
-  --teal-8: #0f766e;
-  --teal-9: #03DAC5;  /* Secondary accent - 200 */
-  --teal-10: #115e59;
-  --teal-11: #134e4a;
-  --teal-12: #042f2e;
-
-  /* Light theme backgrounds */
-  --gray-1: #ffffff;
-  --gray-2: #f8fafc;
-  --gray-3: #f1f5f9;
-  --gray-4: #e2e8f0;
-  --gray-5: #cbd5e1;
-  --gray-6: #94a3b8;
-  --gray-7: #64748b;
-  --gray-8: #475569;
-  --gray-9: #334155;
-  --gray-10: #1e293b;
-  --gray-11: #0f172a;
-  --gray-12: #020617;
+  --ss-background: hsl(208 50% 98%);
+  --ss-foreground: hsl(219 31% 10%);
+  --ss-card: hsl(0 0% 100%);
+  --ss-muted: hsl(208 52% 95%);
+  --ss-muted-foreground: hsl(218 10% 38%);
+  --ss-primary: #f97259;                   /* Coral */
+  --ss-primary-hover: #fb8a75;
+  --ss-primary-foreground: #181d27;
+  --ss-primary-text: hsl(12 76% 40%);      /* deeper coral for text and icons */
+  --ss-accent: hsl(218 98% 94%);           /* light navy tint: hover, selected, secondary buttons */
+  --ss-accent-hover: hsl(218 80% 90%);
+  --ss-accent-foreground: #181d27;
+  --ss-border: hsl(208 23% 88%);
+  --ss-input: hsl(208 14% 74%);
+  --ss-bezel: #181d27;                     /* the picture frame around a post */
+  --ss-mat: #ffffff;
+  --ss-card-shadow: 0 1px 2px rgb(16 24 40 / 0.05);
 }
-
-/* Dark Mode */
 .dark, .dark-theme {
-  /* Primary Purple for dark mode */
-  --accent-1: #1a0a2e;
-  --accent-2: #240f3d;
-  --accent-3: #2e154c;
-  --accent-4: #3d1f5f;
-  --accent-5: #4c2a72;
-  --accent-6: #5f3687;
-  --accent-7: #73439d;
-  --accent-8: #8b56b3;
-  --accent-9: #BB86FC;  /* Primary accent - 200 */
-  --accent-10: #d4a4ff;
-  --accent-11: #e4c5ff;
-  --accent-12: #f4e6ff;
+  --ss-brand: hsl(219 57% 23%);            /* Harbour navy */
+  --ss-brand-shade: hsl(219 45% 30%);
+  --ss-brand-line: hsl(219 40% 32%);
 
-  /* Secondary Teal for dark mode */
-  --teal-1: #042f2e;
-  --teal-2: #083f3e;
-  --teal-3: #0c504e;
-  --teal-4: #10635f;
-  --teal-5: #147771;
-  --teal-6: #188d85;
-  --teal-7: #1ca499;
-  --teal-8: #20bbad;
-  --teal-9: #03DAC5;  /* Secondary accent - 200 */
-  --teal-10: #4ae4d0;
-  --teal-11: #8eedde;
-  --teal-12: #d1f7f0;
-
-  /* Dark theme backgrounds */
-  --gray-1: #121212;  /* Very dark background */
-  --gray-2: #1e1e1e;  /* Slightly lighter */
-  --gray-3: #2d2d2d;  /* Card background */
-  --gray-4: #3a3a3a;
-  --gray-5: #484848;
-  --gray-6: #5a5a5a;
-  --gray-7: #6e6e6e;
-  --gray-8: #828282;
-  --gray-9: #9a9a9a;
-  --gray-10: #b4b4b4;
-  --gray-11: #d0d0d0;
-  --gray-12: #ececec;
-
-  /* Override Reflex dark mode background */
-  --color-background: #121212;
-  --color-panel: #1e1e1e;
-  --color-panel-solid: #2d2d2d;
+  --ss-background: hsl(219 50% 7%);
+  --ss-foreground: hsl(218 46% 95%);
+  --ss-card: hsl(219 36% 13%);
+  --ss-muted: hsl(219 38% 11%);
+  --ss-muted-foreground: hsl(218 11% 66%);
+  --ss-primary: #f97259;
+  --ss-primary-hover: #fb8a75;
+  --ss-primary-foreground: hsl(219 50% 7%);
+  --ss-primary-text: #fb8a75;
+  --ss-accent: hsl(219 47% 20%);
+  --ss-accent-hover: hsl(219 47% 25%);
+  --ss-accent-foreground: hsl(218 87% 93%);
+  --ss-border: hsl(219 21% 22%);
+  --ss-input: hsl(218 16% 34%);
+  --ss-bezel: #05080f;
+  --ss-mat: hsl(218 20% 88%);
+  --ss-card-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
 }
 
-/* Apply purple accent to buttons */
-.rt-Button[data-accent-color="purple"] {
-  --accent-9: var(--accent-9);
-}
+/* ── 3. Radix scales ────────────────────────────────────────────────── */
+:root, .light, .light-theme, .dark, .dark-theme {
+  --tomato-1: var(--ss-background);
+  --tomato-2: color-mix(in srgb, var(--ss-primary) 6%, var(--ss-card));
+  --tomato-3: color-mix(in srgb, var(--ss-primary) 12%, var(--ss-card));
+  --tomato-4: color-mix(in srgb, var(--ss-primary) 18%, var(--ss-card));
+  --tomato-5: color-mix(in srgb, var(--ss-primary) 26%, var(--ss-card));
+  --tomato-6: color-mix(in srgb, var(--ss-primary) 38%, var(--ss-card));
+  --tomato-7: color-mix(in srgb, var(--ss-primary) 55%, var(--ss-card));
+  --tomato-8: var(--ss-primary);
+  --tomato-9: var(--ss-primary);
+  --tomato-10: var(--ss-primary-hover);
+  --tomato-11: var(--ss-primary-text);
+  --tomato-12: var(--ss-foreground);
+  --tomato-a3: var(--tomato-3); --tomato-a4: var(--tomato-4); --tomato-a5: var(--tomato-5);
+  --tomato-a7: var(--tomato-7); --tomato-a8: var(--tomato-8); --tomato-a11: var(--tomato-11);
+  --tomato-contrast: var(--ss-primary-foreground);
+  --tomato-indicator: var(--ss-primary);
+  --tomato-track: var(--ss-primary);
 
-/* Map blue accent color to teal */
+  --slate-1: var(--ss-card);
+  --slate-2: var(--ss-background);
+  --slate-3: var(--ss-muted);
+  --slate-4: color-mix(in srgb, var(--ss-border) 60%, var(--ss-muted));
+  --slate-5: var(--ss-border);
+  --slate-6: var(--ss-border);
+  --slate-7: var(--ss-input);
+  --slate-8: color-mix(in srgb, var(--ss-input) 60%, var(--ss-muted-foreground));
+  --slate-9: var(--ss-muted-foreground);
+  --slate-10: var(--ss-muted-foreground);
+  --slate-11: var(--ss-muted-foreground);
+  --slate-12: var(--ss-foreground);
+  --slate-a3: var(--slate-3); --slate-a4: var(--slate-4); --slate-a5: var(--slate-5);
+  --slate-a6: var(--slate-6); --slate-a7: var(--slate-7); --slate-a8: var(--slate-8);
+  --slate-a11: var(--slate-11); --slate-a12: var(--slate-12);
+
+  /* "blue" means information, never an action: the navy tint */
+  --blue-3: var(--ss-accent); --blue-a3: var(--ss-accent);
+  --blue-11: var(--ss-accent-foreground); --blue-a11: var(--ss-accent-foreground);
+}
 :root, .light, .light-theme {
-  /* Override blue with teal colors */
-  --blue-1: var(--teal-1);
-  --blue-2: var(--teal-2);
-  --blue-3: var(--teal-3);
-  --blue-4: var(--teal-4);
-  --blue-5: var(--teal-5);
-  --blue-6: var(--teal-6);
-  --blue-7: var(--teal-7);
-  --blue-8: var(--teal-8);
-  --blue-9: var(--teal-9);
-  --blue-10: var(--teal-10);
-  --blue-11: var(--teal-11);
-  --blue-12: var(--teal-12);
+  --green-11: hsl(145 92% 24%); --green-a11: hsl(145 92% 24%); --green-a3: hsl(145 45% 93%);
+  --red-9: hsl(345 78% 36%); --red-10: hsl(345 78% 31%); --red-11: hsl(345 78% 36%);
+  --red-a11: hsl(345 78% 36%); --red-a3: hsl(345 70% 96%); --red-a4: hsl(345 70% 92%);
+  --yellow-11: hsl(42 94% 25%); --yellow-a11: hsl(42 94% 25%); --yellow-a3: hsl(42 80% 92%);
 }
-
 .dark, .dark-theme {
-  /* Override blue with teal colors in dark mode */
-  --blue-1: var(--teal-1);
-  --blue-2: var(--teal-2);
-  --blue-3: var(--teal-3);
-  --blue-4: var(--teal-4);
-  --blue-5: var(--teal-5);
-  --blue-6: var(--teal-6);
-  --blue-7: var(--teal-7);
-  --blue-8: var(--teal-8);
-  --blue-9: var(--teal-9);
-  --blue-10: var(--teal-10);
-  --blue-11: var(--teal-11);
-  --blue-12: var(--teal-12);
+  --green-11: hsl(135 45% 57%); --green-a11: hsl(135 45% 57%); --green-a3: hsl(145 40% 17%);
+  --red-11: hsl(345 90% 77%); --red-a11: hsl(345 90% 77%); --red-a3: hsl(345 35% 20%); --red-a4: hsl(345 35% 26%);
+  --yellow-11: hsl(38 69% 65%); --yellow-a11: hsl(38 69% 65%); --yellow-a3: hsl(38 35% 18%);
 }
 
-/* Override text color for blue/teal buttons based on variant */
-/* Solid buttons: dark text on bright teal background */
-.rt-Button[data-accent-color="blue"].rt-variant-solid,
-.rt-Button[data-accent-color="blue"].rt-variant-classic {
-  color: #121212 !important;
+.radix-themes {
+  --color-background: var(--ss-background);
+  --color-panel: var(--ss-card);
+  --color-panel-solid: var(--ss-card);
+  --color-surface: var(--ss-card);
+  --default-font-family: "DM Sans Variable", "DM Sans", system-ui, sans-serif;
+  --heading-font-family: "Newsreader Variable", Newsreader, Georgia, serif;
+  --heading-letter-spacing: -0.01em;
+  --focus-8: var(--ss-primary-text);
+  --cursor-button: pointer;
+  --cursor-switch: pointer;
+  font-optical-sizing: auto;
+}
+html, body { background: var(--ss-background); }
+
+/* ── 4. Components ──────────────────────────────────────────────────── */
+.rt-Heading { font-weight: 500; text-wrap: balance; }
+
+/* Buttons: Newsreader 500. solid = Coral + Ink, soft = navy tint, red stays red */
+.rt-Button { font-family: var(--heading-font-family); font-weight: 500; font-size: 1.0625rem; border-radius: 10px; white-space: nowrap; transition: background-color 150ms ease, transform 150ms ease; }
+/* Newsreader sits high in its line box; nudge the label level with the icon */
+.rt-Button:not(.rt-variant-ghost) { padding-top: 3px; }
+.rt-Button > svg { margin-top: -3px; }
+.rt-Button.rt-r-size-1 { font-size: 0.9375rem; }
+.rt-Button:active:not([disabled]) { transform: scale(0.98); }
+.rt-Button.rt-variant-soft:not([data-accent-color="red"]):not([disabled]) { background: var(--ss-accent); color: var(--ss-accent-foreground); }
+.rt-Button.rt-variant-soft[data-accent-color="red"]:not([disabled]) { background: transparent; color: var(--red-11); }
+.rt-Button.rt-variant-solid[data-accent-color="red"] { color: #fff; }
+@media (hover: hover) {
+  .rt-Button.rt-variant-soft:not([data-accent-color="red"]):not([disabled]):hover { background: var(--ss-accent-hover); }
+  .rt-Button.rt-variant-soft[data-accent-color="red"]:not([disabled]):hover { background: var(--red-a3); }
+}
+.rt-Badge { border-radius: 999px; padding-inline: 10px; }
+.rt-Card { --card-border-radius: 14px; border-radius: 14px; box-shadow: var(--ss-card-shadow); }
+.rt-TextFieldRoot, .rt-TextAreaRoot, .rt-SelectTrigger { border-radius: 10px; }
+/* iOS zooms the page when a focused field is under 16px */
+.rt-TextFieldInput, .rt-TextAreaInput { font-size: 16px !important; }
+
+.rt-CalloutText { min-width: 0; }
+.rt-Code { overflow-wrap: anywhere; }
+/* The field draws its own ring, so the input inside needs none */
+.rt-TextFieldInput:focus-visible, .rt-TextAreaInput:focus-visible { outline: none; }
+/* Dialogs. :where() keeps these weaker than a width set on the component itself */
+:where(.rt-BaseDialogContent .rt-TextFieldRoot, .rt-BaseDialogContent .rt-TextAreaRoot) { width: 100%; }
+.rt-BaseDialogContent .rt-Heading { margin-bottom: 4px; font-size: 1.5rem; }
+.rt-AlertDialogContent > .rt-Flex:last-child { margin-top: 20px; }
+.rt-Flex > div:has(> #picture-upload-area, > #bg-upload-area) { width: 100%; }
+
+a { color: inherit; }
+:focus-visible { outline: 2px solid var(--ss-primary-text); outline-offset: 2px; }
+
+/* ── 5. App shell ───────────────────────────────────────────────────── */
+/* Below 1024px: brand header + bottom tab bar. From 1024px: brand sidebar. */
+.ss-brand { display: flex; align-items: center; gap: 10px; color: #fff; text-decoration: none; font: 500 1.375rem/1 "Newsreader Variable", Georgia, serif; letter-spacing: -0.01em; }
+.ss-brand img { width: 32px; height: 32px; }
+
+.ss-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; justify-content: space-between; height: calc(56px + env(safe-area-inset-top)); padding: env(safe-area-inset-top) 16px 0; background: var(--ss-brand); color: #fff; }
+.ss-sidebar { display: none; }
+
+.ss-tabs { position: fixed; inset: auto 0 0; z-index: 20; display: flex; background: var(--ss-card); border-top: 1px solid var(--ss-border); padding: 0 8px env(safe-area-inset-bottom); }
+.ss-tab { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 64px; color: var(--ss-muted-foreground); text-decoration: none; font-size: 0.75rem; font-weight: 500; }
+.ss-tab svg { width: 22px; height: 22px; }
+.ss-tab[aria-current="page"] { color: var(--ss-foreground); font-weight: 700; }
+.ss-tab[aria-current="page"] svg { color: var(--ss-primary-text); }
+.ss-tab[aria-current="page"]::before { content: ""; position: absolute; top: -1px; width: 32px; height: 3px; border-radius: 0 0 3px 3px; background: var(--ss-primary); }
+
+.ss-main { min-height: calc(100dvh - 56px - env(safe-area-inset-top)); padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+.ss-page { width: 100%; max-width: 1120px; margin: 0 auto; padding: 24px 16px 40px; display: flex; flex-direction: column; gap: 24px; }
+.ss-page > * { min-width: 0; }
+
+@media (min-width: 640px) { .ss-page { padding-inline: 32px; padding-top: 32px; } }
+@media (min-width: 1024px) {
+  .ss-header:not(.ss-header-always), .ss-tabs { display: none; }
+  .ss-sidebar { position: fixed; inset: 0 auto 0 0; width: 232px; display: flex; flex-direction: column; gap: 28px; padding: 24px 14px 18px; background: var(--ss-brand); color: #fff; overflow-y: auto; }
+  .ss-sidebar .ss-brand { padding-inline: 10px; }
+  .ss-main { min-height: 100dvh; margin-left: 232px; padding-bottom: 0; }
+  .ss-page { padding: 40px 40px 64px; }
+}
+.ss-nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
+.ss-nav-link { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 42px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--ss-brand-muted); text-decoration: none; font: 500 0.9375rem "DM Sans Variable", sans-serif; cursor: pointer; }
+.ss-nav-link svg { width: 19px; height: 19px; }
+.ss-nav-link:hover { background: var(--ss-brand-shade); color: #fff; }
+.ss-nav-link[aria-current="page"] { background: var(--ss-brand-shade); color: #fff; }
+.ss-nav-link[aria-current="page"] svg { color: var(--ss-primary); }
+.ss-sidebar :focus-visible, .ss-header :focus-visible { outline-color: var(--ss-primary); }
+
+/* ── 6. Page pieces ─────────────────────────────────────────────────── */
+.ss-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.ss-title h1 { font-size: 2rem; line-height: 1.1; overflow-wrap: anywhere; }
+.ss-title p { margin-top: 6px; color: var(--ss-muted-foreground); }
+.ss-title-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+@media (min-width: 1024px) { .ss-title h1 { font-size: 2.5rem; } }
+.ss-section { display: flex; flex-direction: column; gap: 14px; }
+.ss-section > h2, .ss-h2 { font-size: 1.5rem; line-height: 1.2; }
+
+.ss-panel { background: var(--ss-card); border: 1px solid var(--ss-border); border-radius: 14px; box-shadow: var(--ss-card-shadow); }
+.ss-pad { padding: 20px; }
+.ss-empty { padding: 28px 20px; text-align: center; color: var(--ss-muted-foreground); }
+
+/* Rows: one layout for phone and desktop, no separate table */
+.ss-row { display: flex; align-items: center; gap: 8px 16px; padding: 14px 16px; min-height: 64px; }
+.ss-row + .ss-row { border-top: 1px solid var(--ss-border); }
+.ss-row-main { flex: 1; min-width: 0; text-decoration: none; color: inherit; }
+.ss-row-name { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font: 500 1.1875rem/1.3 "Newsreader Variable", Georgia, serif; }
+.ss-row-sub { color: var(--ss-muted-foreground); font-size: 0.9375rem; overflow-wrap: anywhere; }
+.ss-row-actions { display: flex; gap: 0; margin-right: -10px; flex-shrink: 0; }
+.ss-row-actions .rt-IconButton { width: 44px; height: 44px; }
+@media (hover: hover) { .ss-row-main:hover .ss-row-name > span:first-child, .ss-post-link:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--ss-primary); } }
+
+/* The post as it hangs on the wall: bezel, mat, then the exact 800x480 render */
+.ss-frame { display: block; width: 100%; padding: 8px; background: var(--ss-bezel); border-radius: 5px; }
+.ss-frame-mat { display: flex; align-items: center; justify-content: center; aspect-ratio: 5 / 3; background: var(--ss-mat); overflow: hidden; border-radius: 1px; }
+.ss-frame-mat img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ss-frame-text { padding: 12px; color: #181d27; text-align: center; font: 500 1.125rem/1.3 "Newsreader Variable", Georgia, serif; overflow-wrap: anywhere; }
+.ss-hero .ss-frame { padding: 12px; border-radius: 8px; }
+@media (min-width: 640px) { .ss-hero .ss-frame { padding: 16px; } }
+
+.ss-post { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.ss-post-text { overflow-wrap: anywhere; line-height: 1.45; }
+.ss-post-meta { margin-top: 2px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; color: var(--ss-muted-foreground); font-size: 0.875rem; }
+.ss-post-foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.ss-post-link { color: var(--ss-foreground); text-decoration: none; }
+.ss-wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 28px 24px; }
+.ss-wall-small { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px 16px; }
+@media (min-width: 640px) { .ss-wall-small { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+.ss-home { display: grid; gap: 32px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1024px) { .ss-home { grid-template-columns: minmax(0, 1fr) 320px; align-items: start; gap: 40px; } }
+
+/* Stream page: composer opens on demand below 1024px, sits beside the posts from there */
+.ss-stream { display: flex; flex-direction: column; gap: 28px; }
+.ss-composer { display: none; }
+.ss-composer[data-open="true"] { display: block; }
+@media (min-width: 1024px) {
+  .ss-stream { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 40px; align-items: start; }
+  .ss-stream > .ss-composer { display: block; order: 2; }
+  .ss-compose-toggle { display: none !important; }
 }
 
-.rt-Button[data-accent-color="blue"].rt-variant-solid:hover,
-.rt-Button[data-accent-color="blue"].rt-variant-classic:hover {
-  color: #121212 !important;
+/* Segmented control (The Menus: components/ui/segmented-control.tsx) */
+.ss-segments { display: flex; width: 100%; padding: 4px; border-radius: 12px; background: var(--ss-muted); }
+.ss-segment { flex: 1; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; border: 0; border-radius: 9px; background: none; color: var(--ss-muted-foreground); font: 500 0.9375rem "DM Sans Variable", sans-serif; cursor: pointer; }
+.ss-segment svg { width: 17px; height: 17px; }
+.ss-segment[aria-pressed="true"] { background: var(--ss-card); color: var(--ss-foreground); box-shadow: 0 1px 3px rgb(16 24 40 / 0.14); }
+.dark .ss-segment[aria-pressed="true"] { background: var(--ss-accent); }
+
+/* Background swatches, at the frame's own proportions */
+.ss-swatches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; width: 100%; }
+.ss-swatch { display: flex; flex-direction: column; gap: 5px; padding: 0; border: 0; background: none; color: var(--ss-muted-foreground); font: 500 0.8125rem/1.25 "DM Sans Variable", sans-serif; text-align: center; cursor: pointer; }
+.ss-swatch img { width: 100%; aspect-ratio: 5 / 3; object-fit: cover; border-radius: 6px; box-shadow: 0 0 0 1px var(--ss-border); }
+.ss-swatch[aria-pressed="true"] { color: var(--ss-foreground); font-weight: 700; }
+.ss-swatch[aria-pressed="true"] img { box-shadow: 0 0 0 2px var(--ss-card), 0 0 0 5px var(--ss-primary-text); }
+
+.ss-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 20px; align-items: center; margin: 0; }
+.ss-facts dt { color: var(--ss-muted-foreground); font-size: 0.9375rem; }
+.ss-facts dd { margin: 0; overflow-wrap: anywhere; }
+.ss-devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: 20px; }
+.ss-bg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 24px 16px; }
+.ss-off img { opacity: 0.45; }
+
+.ss-mobile-only { display: flex; flex-direction: column; }
+@media (min-width: 1024px) { .ss-mobile-only { display: none; } }
+
+/* Touch sizes (44px) and dialogs as bottom sheets */
+@media (max-width: 1023px) {
+  .rt-Button:not(.rt-variant-ghost), .rt-TextFieldRoot, .rt-SelectTrigger { min-height: 44px; }
+}
+@media (max-width: 639px) {
+  .rt-BaseDialogScrollPadding { padding: 24px 0 0; margin: auto 0 0; flex-grow: 0; width: 100%; }
+  .rt-BaseDialogContent { width: 100% !important; max-width: 100% !important; margin: 0; border-radius: 20px 20px 0 0; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 }
 
-/* Soft buttons: use darker teal for better contrast on light background */
-.rt-Button[data-accent-color="blue"].rt-variant-soft {
-  color: #0d9488 !important; /* Darker teal for readability */
-}
+/* ── 7. Landing ─────────────────────────────────────────────────────── */
+.ss-landing { position: relative; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(40px, 9vh, 88px); padding: 32px 20px; background: #181d27; color: #fff; text-align: center; overflow: hidden; }
+.ss-eyes { display: flex; gap: clamp(14px, 3vw, 32px); }
+.ss-eye { width: clamp(112px, 21vw, 220px); aspect-ratio: 1; border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; }
+.ss-pupil { width: 44%; aspect-ratio: 1; border-radius: 50%; background: #181d27; transition: transform 60ms linear; }
+.ss-landing h1 { font: 500 clamp(3rem, 11vw, 6rem)/1 "Newsreader Variable", Georgia, serif; letter-spacing: -0.025em; }
+.ss-landing p { margin-top: 14px; font-size: clamp(1.0625rem, 2.4vw, 1.3125rem); color: hsl(218 40% 85%); }
+.ss-landing .rt-Button { margin-top: 28px; min-height: 52px; padding-inline: 32px; font-size: 1.25rem; }
 
-.rt-Button[data-accent-color="blue"].rt-variant-soft:hover {
-  color: #0f766e !important; /* Even darker on hover */
-}
-
-/* Badge text color for blue accent */
-.rt-Badge[data-accent-color="blue"] {
-  color: #121212 !important;
-}
-
-/* Apply teal to specific elements (like FAB) */
-.teal-accent {
-  background-color: var(--teal-9) !important;
-  color: #121212 !important;
-}
-
-.teal-accent:hover {
-  background-color: var(--teal-8) !important;
-  color: #121212 !important;
-}
-
-/* Dark mode specific overrides */
-.dark {
-  background-color: var(--gray-1);
-  color: var(--gray-12);
-}
-
-.dark .rt-Card {
-  background-color: var(--gray-3);
-  border-color: var(--gray-4);
-}
-
-.dark .rt-Table {
-  background-color: var(--gray-3);
-}
-
-/* Ensure text is readable in dark mode */
-.dark .rt-Text {
-  color: var(--gray-12);
-}
-
-.dark .rt-Heading {
-  color: var(--gray-12);
-}
+@media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; } }
 
 /* Hide Reflex attribution footer */
-a[href="https://reflex.dev"] {
-  display: none !important;
-}
+a[href="https://reflex.dev"] { display: none !important; }

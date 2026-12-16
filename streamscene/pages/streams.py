@@ -7,7 +7,7 @@ import reflex as rx
 
 from streamscene.core.database import get_db_session
 from streamscene.core import streams as stream_ops
-from streamscene.components.layout import authenticated_layout
+from streamscene.components.layout import authenticated_layout, messages, page, page_title
 from .base_state import BaseState
 
 
@@ -586,461 +586,80 @@ class StreamsState(BaseState):
     # logout() method inherited from BaseState
 
 
-def search_and_add_bar() -> rx.Component:
-    """Search bar with Add Stream button."""
-    return rx.hstack(
-        rx.input(
-            placeholder="Search streams...",
-            value=StreamsState.search_query,
-            on_change=StreamsState.set_search_query,
-            size="3",
-            flex="1",  # Takes all available space in flex container
-        ),
-        rx.button(
-            "+ Add Stream",
-            on_click=StreamsState.open_create_modal,
-            color_scheme="blue",
-            size="3",
-            flex_shrink="0",  # Prevents button from shrinking
-        ),
-        spacing="4",
-        width="100%",
-        justify="between",
-        align="center",
+def _row_main(stream: dict, *extra) -> rx.Component:
+    """Name and description; the whole block opens the stream."""
+    return rx.link(
+        rx.box(rx.el.span(stream["name"]), *extra, class_name="ss-row-name"),
+        rx.box(stream["description"], class_name="ss-row-sub"),
+        href=f"/stream-posts?id={stream['id']}",
+        class_name="ss-row-main",
+        underline="none",
     )
 
 
-def owned_stream_card(stream: dict) -> rx.Component:
-    """Card component for owned stream (mobile view)."""
-    return rx.card(
-        rx.vstack(
-            rx.hstack(
-                rx.text(stream["name"], weight="bold", size="4"),
-                rx.spacer(),
-                rx.badge(
-                    rx.cond(stream["is_public"], "Public", "Private"),
-                    color_scheme=rx.cond(stream["is_public"], "green", "gray"),
-                ),
-                width="100%",
-                align="center",
-            ),
-            rx.text(stream["description"], color="gray", size="2"),
-            rx.hstack(
-                rx.link(
-                    rx.button(
-                        "View Posts",
-                        size="2",
-                        variant="soft",
-                    ),
-                    href=f"/stream-posts?id={stream['id']}",
-                ),
-                rx.button(
-                    "Edit",
-                    size="2",
-                    variant="soft",
-                    color_scheme="blue",
-                    on_click=StreamsState.open_edit_modal(stream["id"]),
-                ),
-                rx.button(
-                    "Delete",
-                    size="2",
-                    variant="soft",
-                    color_scheme="red",
-                    on_click=StreamsState.open_delete_dialog(stream["id"]),
-                ),
-                spacing="2",
-                wrap="wrap",
-            ),
-            spacing="3",
-            width="100%",
-        ),
-        width="100%",
+def _icon_action(icon: str, label: str, handler, **props) -> rx.Component:
+    return rx.icon_button(
+        rx.icon(icon, size=18),
+        on_click=handler, variant="ghost", margin="0",
+        aria_label=label, title=label, **{"color_scheme": "gray", **props},
     )
 
 
-def subscribed_stream_card(stream: dict) -> rx.Component:
-    """Card component for subscribed stream (mobile view)."""
-    return rx.card(
-        rx.vstack(
-            rx.hstack(
-                rx.text(stream["name"], weight="bold", size="4"),
-                rx.spacer(),
-                rx.text(stream["owner_name"], size="2", color="gray"),
-                width="100%",
-                align="center",
+def owned_stream_row(stream: dict) -> rx.Component:
+    return rx.box(
+        _row_main(
+            stream,
+            rx.badge(
+                rx.cond(stream["is_public"], "Public", "Private"),
+                color_scheme=rx.cond(stream["is_public"], "green", "gray"),
             ),
-            rx.text(stream["description"], color="gray", size="2"),
-            rx.hstack(
-                rx.link(
-                    rx.button(
-                        "View Posts",
-                        size="2",
-                        variant="soft",
-                    ),
-                    href=f"/stream-posts?id={stream['id']}",
-                ),
-                rx.button(
-                    "Unsubscribe",
-                    size="2",
-                    color_scheme="red",
-                    variant="ghost",
-                    on_click=StreamsState.open_unsubscribe_dialog(stream["id"]),
-                ),
-                spacing="2",
-                wrap="wrap",
-            ),
-            spacing="3",
-            width="100%",
         ),
-        width="100%",
+        rx.box(
+            _icon_action("pencil", "Edit stream", StreamsState.open_edit_modal(stream["id"])),
+            _icon_action("trash_2", "Delete stream", StreamsState.open_delete_dialog(stream["id"]),
+                         color_scheme="red"),
+            class_name="ss-row-actions",
+        ),
+        class_name="ss-row",
     )
 
 
-def public_stream_card(stream: dict) -> rx.Component:
-    """Card component for public stream (mobile view)."""
-    return rx.card(
-        rx.vstack(
-            rx.hstack(
-                rx.text(stream["name"], weight="bold", size="4"),
-                rx.spacer(),
-                rx.text(stream["owner_name"], size="2", color="gray"),
-                width="100%",
-                align="center",
-            ),
-            rx.text(stream["description"], color="gray", size="2"),
-            rx.hstack(
-                rx.link(
-                    rx.button(
-                        "View Posts",
-                        size="2",
-                        variant="soft",
-                    ),
-                    href=f"/stream-posts?id={stream['id']}",
-                ),
-                rx.button(
-                    "Subscribe",
-                    on_click=StreamsState.subscribe_to_stream(stream["id"]),
-                    size="2",
-                    variant="solid",
-                    color_scheme="blue",
-                ),
-                spacing="2",
-                wrap="wrap",
-            ),
-            spacing="3",
-            width="100%",
-        ),
-        width="100%",
+def _owner(stream: dict) -> rx.Component:
+    return rx.el.span("by ", stream["owner_name"], class_name="ss-row-sub",
+                      style={"fontFamily": "var(--default-font-family)"})
+
+
+def subscribed_stream_row(stream: dict) -> rx.Component:
+    return rx.box(
+        _row_main(stream, _owner(stream)),
+        rx.button("Unsubscribe", variant="soft", color_scheme="red", size="2",
+                  on_click=StreamsState.open_unsubscribe_dialog(stream["id"])),
+        class_name="ss-row",
     )
 
 
-def public_streams_table() -> rx.Component:
-    """Table showing public streams."""
-    return rx.vstack(
-        rx.heading("Discover Public Streams", size="6", margin_bottom="3"),
-        rx.cond(
-            StreamsState.filtered_public_streams.length() > 0,
-            rx.fragment(
-                # Mobile: Card list
-                rx.vstack(
-                    rx.foreach(
-                        StreamsState.filtered_public_streams,
-                        public_stream_card,
-                    ),
-                    spacing="3",
-                    width="100%",
-                    display=["flex", "flex", "none"],  # Mobile/tablet only
-                ),
-                # Desktop: Table
-                rx.card(
-                    rx.box(
-                        rx.table.root(
-                            rx.table.header(
-                                rx.table.row(
-                                    rx.table.column_header_cell("Name"),
-                                    rx.table.column_header_cell("Owner"),
-                                    rx.table.column_header_cell("Description"),
-                                    rx.table.column_header_cell("Actions"),
-                                ),
-                            ),
-                            rx.table.body(
-                                rx.foreach(
-                                    StreamsState.filtered_public_streams,
-                                    lambda stream: rx.table.row(
-                                        rx.table.cell(
-                                            rx.text(stream["name"], weight="medium")
-                                        ),
-                                        rx.table.cell(
-                                            rx.text(stream["owner_name"], size="2")
-                                        ),
-                                        rx.table.cell(
-                                            rx.text(stream["description"], color="gray", size="2")
-                                        ),
-                                        rx.table.cell(
-                                            rx.hstack(
-                                                rx.link(
-                                                    rx.button(
-                                                        "View Posts",
-                                                        size="2",
-                                                        variant="soft",
-                                                    ),
-                                                    href=f"/stream-posts?id={stream['id']}",
-                                                ),
-                                                rx.button(
-                                                    "Subscribe",
-                                                    on_click=StreamsState.subscribe_to_stream(stream["id"]),
-                                                    size="2",
-                                                    variant="solid",
-                                                    color_scheme="blue",
-                                                ),
-                                                spacing="2",
-                                            )
-                                        ),
-                                    ),
-                                ),
-                            ),
-                            variant="surface",
-                            size="3",
-                            width="100%",
-                        ),
-                        overflow_x="auto",
-                        width="100%",
-                    ),
-                    size="2",
-                    width="100%",
-                    display=["none", "none", "block"],  # Desktop only
-                ),
-            ),
-            rx.text(
-                "No other public streams found.",
-                size="2",
-                color="gray",
-                font_style="italic",
-            ),
-        ),
-        spacing="3",
-        width="100%",
-        align="start",
+def public_stream_row(stream: dict) -> rx.Component:
+    return rx.box(
+        _row_main(stream, _owner(stream)),
+        rx.button("Subscribe", variant="soft", size="2",
+                  on_click=StreamsState.subscribe_to_stream(stream["id"])),
+        class_name="ss-row",
     )
 
 
-def owned_streams_table() -> rx.Component:
-    """Table showing streams owned by the user."""
-    return rx.vstack(
-        rx.heading("Streams I Own", size="6", margin_bottom="3"),
-        rx.cond(
-            StreamsState.filtered_owned_streams.length() > 0,
-            rx.fragment(
-                # Mobile: Card list
-                rx.vstack(
-                    rx.foreach(
-                        StreamsState.filtered_owned_streams,
-                        owned_stream_card,
-                    ),
-                    spacing="3",
-                    width="100%",
-                    display=["flex", "flex", "none"],  # Mobile/tablet only
-                ),
-                # Desktop: Table
-                rx.card(
-                    rx.box(
-                        rx.table.root(
-                            rx.table.header(
-                                rx.table.row(
-                                    rx.table.column_header_cell("Name"),
-                                    rx.table.column_header_cell("Description"),
-                                    rx.table.column_header_cell("Visibility"),
-                                    rx.table.column_header_cell("Actions"),
-                                ),
-                            ),
-                            rx.table.body(
-                                rx.foreach(
-                                    StreamsState.filtered_owned_streams,
-                                    lambda stream: rx.table.row(
-                                        rx.table.cell(
-                                            rx.text(stream["name"], weight="medium")
-                                        ),
-                                        rx.table.cell(
-                                            rx.text(stream["description"], color="gray", size="2")
-                                        ),
-                                        rx.table.cell(
-                                            rx.badge(
-                                                rx.cond(stream["is_public"], "Public", "Private"),
-                                                color_scheme=rx.cond(stream["is_public"], "green", "gray"),
-                                            )
-                                        ),
-                                        rx.table.cell(
-                                            rx.hstack(
-                                                rx.link(
-                                                    rx.button(
-                                                        "View Posts",
-                                                        size="2",
-                                                        variant="soft",
-                                                    ),
-                                                    href=f"/stream-posts?id={stream['id']}",
-                                                ),
-                                                rx.button(
-                                                    "Edit",
-                                                    size="2",
-                                                    variant="soft",
-                                                    color_scheme="blue",
-                                                    on_click=StreamsState.open_edit_modal(stream["id"]),
-                                                ),
-                                                rx.button(
-                                                    "Delete",
-                                                    size="2",
-                                                    variant="soft",
-                                                    color_scheme="red",
-                                                    on_click=StreamsState.open_delete_dialog(stream["id"]),
-                                                ),
-                                                spacing="2",
-                                            )
-                                        ),
-                                    ),
-                                ),
-                            ),
-                            variant="surface",
-                            size="3",
-                            width="100%",
-                        ),
-                        overflow_x="auto",
-                        width="100%",
-                    ),
-                    size="2",
-                    width="100%",
-                    display=["none", "none", "block"],  # Desktop only
-                ),
+def stream_section(title: str, streams_var, row, empty: str) -> rx.Component:
+    """A titled list of streams, with a line of text when it is empty."""
+    return rx.el.section(
+        rx.heading(title, as_="h2"),
+        rx.box(
+            rx.cond(
+                streams_var.length() > 0,
+                rx.foreach(streams_var, row),
+                rx.box(empty, class_name="ss-empty"),
             ),
-            rx.card(
-                rx.vstack(
-                    rx.text(
-                        "No streams yet",
-                        size="4",
-                        weight="medium",
-                        color="gray",
-                    ),
-                    rx.text(
-                        "Click 'Add Stream' above to create your first stream and start sharing messages!",
-                        size="2",
-                        color="gray",
-                        text_align="center",
-                    ),
-                    spacing="2",
-                    align="center",
-                    padding="6",
-                ),
-                size="2",
-                width="100%",
-            ),
+            class_name="ss-panel",
         ),
-        spacing="3",
-        width="100%",
-        align="start",
-    )
-
-
-def subscribed_streams_table() -> rx.Component:
-    """Table showing streams user is subscribed to."""
-    return rx.vstack(
-        rx.heading("Streams I'm Subscribed To", size="6", margin_bottom="3"),
-        rx.cond(
-            StreamsState.filtered_subscribed_streams.length() > 0,
-            rx.fragment(
-                # Mobile: Card list
-                rx.vstack(
-                    rx.foreach(
-                        StreamsState.filtered_subscribed_streams,
-                        subscribed_stream_card,
-                    ),
-                    spacing="3",
-                    width="100%",
-                    display=["flex", "flex", "none"],  # Mobile/tablet only
-                ),
-                # Desktop: Table
-                rx.card(
-                    rx.box(
-                        rx.table.root(
-                            rx.table.header(
-                                rx.table.row(
-                                    rx.table.column_header_cell("Name"),
-                                    rx.table.column_header_cell("Owner"),
-                                    rx.table.column_header_cell("Description"),
-                                    rx.table.column_header_cell("Actions"),
-                                ),
-                            ),
-                            rx.table.body(
-                                rx.foreach(
-                                    StreamsState.filtered_subscribed_streams,
-                                    lambda stream: rx.table.row(
-                                        rx.table.cell(
-                                            rx.text(stream["name"], weight="medium")
-                                        ),
-                                        rx.table.cell(
-                                            rx.text(stream["owner_name"], size="2")
-                                        ),
-                                        rx.table.cell(
-                                            rx.text(stream["description"], color="gray", size="2")
-                                        ),
-                                        rx.table.cell(
-                                            rx.hstack(
-                                                rx.link(
-                                                    rx.button(
-                                                        "View Posts",
-                                                        size="2",
-                                                        variant="soft",
-                                                    ),
-                                                    href=f"/stream-posts?id={stream['id']}",
-                                                ),
-                                                rx.button(
-                                                    "Unsubscribe",
-                                                    size="2",
-                                                    color_scheme="red",
-                                                    variant="ghost",
-                                                    on_click=StreamsState.open_unsubscribe_dialog(stream["id"]),
-                                                ),
-                                                spacing="2",
-                                            )
-                                        ),
-                                    ),
-                                ),
-                            ),
-                            variant="surface",
-                            size="3",
-                            width="100%",
-                        ),
-                        overflow_x="auto",
-                        width="100%",
-                    ),
-                    size="2",
-                    width="100%",
-                    display=["none", "none", "block"],  # Desktop only
-                ),
-            ),
-            rx.card(
-                rx.vstack(
-                    rx.text(
-                        "No subscriptions yet",
-                        size="4",
-                        weight="medium",
-                        color="gray",
-                    ),
-                    rx.text(
-                        "You can subscribe to streams shared by others to see their posts.",
-                        size="2",
-                        color="gray",
-                        text_align="center",
-                    ),
-                    spacing="2",
-                    align="center",
-                    padding="6",
-                ),
-                size="2",
-                width="100%",
-            ),
-        ),
-        spacing="3",
-        width="100%",
-        align="start",
+        class_name="ss-section",
     )
 
 
@@ -1099,7 +718,6 @@ def create_stream_modal() -> rx.Component:
                             "Create Stream",
                         ),
                         on_click=StreamsState.create_stream,
-                        color_scheme="blue",
                         size="3",
                         disabled=StreamsState.is_creating,
                     ),
@@ -1173,7 +791,6 @@ def edit_stream_modal() -> rx.Component:
                             "Save Changes",
                         ),
                         on_click=StreamsState.edit_stream,
-                        color_scheme="blue",
                         size="3",
                         disabled=StreamsState.is_editing,
                     ),
@@ -1210,7 +827,7 @@ def delete_confirmation_dialog() -> rx.Component:
                     rx.text(
                         "This action cannot be undone. All posts in this stream will be permanently deleted.",
                         size="2",
-                        color="red",
+                        color="var(--red-11)",
                     ),
                     spacing="2",
                     align="start",
@@ -1267,7 +884,7 @@ def unsubscribe_confirmation_dialog() -> rx.Component:
                     rx.text(
                         "You will no longer see posts from this stream.",
                         size="2",
-                        color="gray",
+                        color="var(--gray-11)",
                     ),
                     spacing="2",
                     align="start",
@@ -1307,64 +924,34 @@ def unsubscribe_confirmation_dialog() -> rx.Component:
 
 
 def streams() -> rx.Component:
-    """Main streams management page."""
-    content = rx.container(
-        rx.vstack(
-            # Page header
-            rx.heading("My Streams", size="8", margin_bottom="2"),
-            rx.text(
-                "Manage your streams and view subscriptions",
-                size="3",
-                color="gray",
-                margin_bottom="4",
-            ),
-
-            # Messages
-            rx.cond(
-                StreamsState.error_message,
-                rx.callout(
-                    StreamsState.error_message,
-                    icon="triangle_alert",
-                    color_scheme="red",
-                    size="2",
-                    margin_bottom="4",
-                ),
-            ),
-            rx.cond(
-                StreamsState.success_message,
-                rx.callout(
-                    StreamsState.success_message,
-                    icon="check",
-                    color_scheme="green",
-                    size="2",
-                    margin_bottom="4",
-                ),
-            ),
-
-            # Main content - streams section (full width)
-            rx.vstack(
-                search_and_add_bar(),
-                owned_streams_table(),
-                subscribed_streams_table(),
-                public_streams_table(),
-                spacing="8",
-                width="100%",
-                align="start",
-            ),
-
-            # Modals and dialogs (rendered at root level)
-            create_stream_modal(),
-            edit_stream_modal(),
-            delete_confirmation_dialog(),
-            unsubscribe_confirmation_dialog(),
-
-            spacing="6",
-            padding="4",
+    """Streams: yours, the ones you follow, and public ones to join."""
+    content = page(
+        page_title(
+            "Streams",
+            "Each frame shows one stream. Anyone who follows a stream can see its posts.",
+            rx.button(rx.icon("plus", size=18), "New stream",
+                      on_click=StreamsState.open_create_modal, size="3"),
+        ),
+        messages(StreamsState.error_message, StreamsState.success_message),
+        rx.input(
+            rx.input.slot(rx.icon("search", size=18)),
+            placeholder="Search streams",
+            aria_label="Search streams",
+            value=StreamsState.search_query,
+            on_change=StreamsState.set_search_query,
+            size="3",
             width="100%",
         ),
-        max_width="1200px",  # Good width for single-column table view
-        padding_x=["4", "6", "8"],  # Responsive horizontal padding
-        on_mount=StreamsState.on_mount,  # Connect lifecycle handler
+        stream_section("Yours", StreamsState.filtered_owned_streams, owned_stream_row,
+                       "You have no streams yet. Create one to start posting."),
+        stream_section("Following", StreamsState.filtered_subscribed_streams, subscribed_stream_row,
+                       "Streams you subscribe to show up here."),
+        stream_section("Public streams", StreamsState.filtered_public_streams, public_stream_row,
+                       "No other public streams right now."),
+        create_stream_modal(),
+        edit_stream_modal(),
+        delete_confirmation_dialog(),
+        unsubscribe_confirmation_dialog(),
+        on_mount=StreamsState.on_mount,
     )
-
     return authenticated_layout(content, current_page="streams")

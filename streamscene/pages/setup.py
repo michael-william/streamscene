@@ -3,6 +3,8 @@
 from uuid import UUID
 import reflex as rx
 
+from streamscene.components.sidebar import brand
+
 from streamscene.core.database import get_db_session
 from streamscene.core import streams as stream_ops
 from streamscene.components.layout import authenticated_layout
@@ -35,11 +37,6 @@ class SetupState(BaseState):
 
         # Get device_uuid from query params (new API)
         device_uuid = self.router.url.query_parameters.get("device_uuid", "") if self.router.url.query_parameters else ""
-
-        # Fallback to session query params
-        if not device_uuid:
-            query_params = self.router.session.client_query_params
-            device_uuid = query_params.get("device_uuid", [""])[0] if query_params else ""
 
         # Not logged in: remember the scanned device so the OAuth callback can
         # bring the user back here. Previously this redirected to "/" and the
@@ -145,28 +142,17 @@ def registration_form() -> rx.Component:
     """Device registration form."""
     return rx.vstack(
         # Header
-        rx.heading("Register Your StreamScene Device", size="8"),
+        rx.heading("Add this frame to your account", as_="h1", size="8"),
         rx.text(
-            "Connect this device to your account to start displaying content.",
+            "Give it a name, then choose what it shows.",
             size="3",
-            color="gray",
+            color="var(--gray-11)",
         ),
-
-        rx.divider(),
 
         # Device info
         rx.vstack(
-            rx.heading("Device Information", size="6"),
-
-            rx.hstack(
-                rx.text("Device UUID:", weight="bold", size="2"),
-                rx.code(SetupState.device_uuid, size="2"),
-                spacing="2",
-                align="center",
-            ),
-
             rx.vstack(
-                rx.text("Device Nickname:", weight="bold", size="2"),
+                rx.text("Name", weight="medium"),
                 rx.input(
                     placeholder="My StreamScene Frame",
                     value=SetupState.device_nickname,
@@ -175,21 +161,21 @@ def registration_form() -> rx.Component:
                     width="100%",
                 ),
                 rx.text(
-                    "Choose a name to identify this device (e.g., 'Kitchen Frame', 'Mom\\'s Device')",
+                    "For example: Kitchen, or Mom's frame",
                     size="1",
-                    color="gray",
+                    color="var(--gray-11)",
                 ),
                 spacing="2",
                 width="100%",
                 align="start",
             ),
 
+            rx.text("Device ID ", SetupState.device_uuid, size="1", color="var(--gray-11)"),
+
             spacing="4",
             width="100%",
             align="start",
         ),
-
-        rx.divider(),
 
         # Error message
         rx.cond(
@@ -219,10 +205,10 @@ def registration_form() -> rx.Component:
                 SetupState.is_registering,
                 rx.hstack(
                     rx.spinner(size="1"),
-                    rx.text("Registering..."),
+                    rx.text("Adding"),
                     spacing="2",
                 ),
-                rx.text("Register This Device"),
+                rx.text("Add frame"),
             ),
             on_click=SetupState.register_device,
             disabled=SetupState.is_registering | SetupState.registration_complete,
@@ -241,12 +227,12 @@ def registration_complete_view() -> rx.Component:
     return rx.vstack(
         # Success header
         rx.vstack(
-            rx.icon("circle_check", size=64, color="green"),
-            rx.heading("Device Registered!", size="8"),
+            rx.icon("circle_check", size=64, color="var(--green-11)"),
+            rx.heading("Frame added", as_="h1", size="8"),
             rx.text(
                 "Your StreamScene device is now connected to your account.",
                 size="3",
-                color="gray",
+                color="var(--gray-11)",
             ),
             spacing="3",
             align="center",
@@ -338,12 +324,12 @@ def error_view() -> rx.Component:
     """Error view when no device UUID provided."""
     return rx.container(
         rx.vstack(
-            rx.icon("circle_x", size=64, color="red"),
-            rx.heading("Invalid Setup Link", size="8"),
+            rx.icon("circle_x", size=64, color="var(--red-11)"),
+            rx.heading("This setup link does not work", as_="h1", size="8", text_align="center"),
             rx.text(
                 SetupState.error_message,
                 size="3",
-                color="gray",
+                color="var(--gray-11)",
             ),
             rx.text(
                 "Please scan the QR code on your StreamScene device to get the correct setup link.",
@@ -382,11 +368,12 @@ def setup_page() -> rx.Component:
         ),
     )
 
-    return rx.container(
-        content,
-        max_width=["95vw", "800px"],
-        padding_x=["4", "6", "8"],
-        padding_y="4",
+    return rx.box(
+        rx.el.header(brand("/"), class_name="ss-header ss-header-always"),
+        rx.el.main(
+            rx.box(content, style={"width": "100%", "maxWidth": "560px", "margin": "0 auto"}),
+            class_name="ss-page",
+        ),
         on_mount=SetupState.on_load,  # Trigger on_load when page mounts
     )
 

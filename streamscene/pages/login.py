@@ -51,7 +51,7 @@ def login() -> rx.Component:
             LoginState.error_message,
             # Error state
             rx.vstack(
-                rx.heading("Configuration Error", size="7", color="red"),
+                rx.heading("Configuration Error", size="7", color="var(--red-11)"),
                 rx.text(LoginState.error_message),
                 rx.link(
                     rx.button("Back to Home"),

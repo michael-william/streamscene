@@ -37,7 +37,7 @@ def markdown_editor(
                         "Text Editor",
                         size="2",
                         weight="medium",
-                        color="gray",
+                        color="var(--gray-11)",
                     ),
                     rx.text_area(
                         value=value,
@@ -73,7 +73,7 @@ def markdown_editor(
                         "Preview",
                         size="2",
                         weight="medium",
-                        color="gray",
+                        color="var(--gray-11)",
                     ),
                     rx.box(
                         rx.cond(
@@ -90,7 +90,7 @@ def markdown_editor(
                             rx.text(
                                 "Preview will appear here...",
                                 size="2",
-                                color="gray",
+                                color="var(--gray-11)",
                                 as_="i",
                             ),
                         ),
@@ -116,11 +116,11 @@ def markdown_editor(
         # Formatting hints
         rx.box(
             rx.hstack(
-                rx.icon("info", size=14, color="gray"),
+                rx.icon("info", size=14, color="var(--gray-11)"),
                 rx.text(
                     "Formatting: ",
                     size="1",
-                    color="gray",
+                    color="var(--gray-11)",
                     weight="medium",
                 ),
                 rx.code("**bold**", size="1"),

@@ -1,5 +1,6 @@
 """Stream posts page - view and create posts for a specific stream."""
 
+from datetime import timedelta
 from typing import List
 from uuid import UUID
 
@@ -7,7 +8,9 @@ import reflex as rx
 
 from streamscene.core.database import get_db_session
 from streamscene.core import streams as stream_ops
-from streamscene.components.layout import authenticated_layout
+from streamscene.components.layout import authenticated_layout, messages, page, page_title
+from streamscene.components.frame import frame
+from streamscene.core.thumbnails import post_thumbnail
 from streamscene.components.eink import eink_preview, get_text_warnings
 from streamscene.components.post_creator import (
     post_type_selector,
@@ -47,6 +50,13 @@ class StreamPostsState(BaseState):
     # Delete state
     deleting_post_id: str = ""
     is_delete_confirm_open: bool = False
+
+    # Composer, below 1024px (on desktop it is always visible)
+    is_composer_open: bool = False
+
+    def toggle_composer(self):
+        """Show or hide the composer on phones and tablets."""
+        self.is_composer_open = not self.is_composer_open
 
     # Loading states
     is_loading: bool = False
@@ -120,12 +130,6 @@ class StreamPostsState(BaseState):
         print(f"[STREAM_POSTS] on_load called (page-level lifecycle)")
         print(f"[STREAM_POSTS] Method 1 (router.url.query_parameters): '{stream_id}'")
 
-        # Method 2: Fallback to client_query_params (proven pattern from callback.py)
-        if not stream_id:
-            query_params = self.router.session.client_query_params
-            stream_id = query_params.get("id", [""])[0] if query_params else ""
-            print(f"[STREAM_POSTS] Method 2 (client_query_params): '{stream_id}'")
-
         print(f"[STREAM_POSTS] Final stream_id: '{stream_id}'")
         print(f"[STREAM_POSTS] User ID: {self.user_id}")
 
@@ -133,6 +137,10 @@ class StreamPostsState(BaseState):
             self.error_message = "No stream specified"
             print(f"[STREAM_POSTS] ERROR: No stream_id found via any method")
             return
+
+        # "New post" on Home links here with compose=1
+        params = self.router.url.query_parameters or {}
+        self.is_composer_open = params.get("compose") == "1"
 
         # Load stream data using the UUID from the query parameter
         yield from self.load_stream_and_posts(stream_id)
@@ -179,7 +187,8 @@ class StreamPostsState(BaseState):
                         "id": str(post.id),
                         "text_content": post.text_content,
                         "author_id": str(post.author_id),
-                        "created_at": post.created_at.strftime("%Y-%m-%d %H:%M:%S"),
+                        "created_at": post.created_at.strftime("%-d %b %Y"),
+                        "thumb": post_thumbnail(post.processed_image_path),
                         "author_name": (
                             post.author.display_name or
                             post.author.name or
@@ -187,7 +196,9 @@ class StreamPostsState(BaseState):
                             post.author.email or
                             "Unknown"
                         ) if post.author else "Unknown",
-                        "is_edited": post.updated_at > post.created_at,
+                        # Saving a new post touches updated_at too, moments after created_at
+                        "is_edited": post.updated_at - post.created_at > timedelta(seconds=10),
+                        "can_edit": stream_ops.can_rerender_post(post),
                     }
                     for post in posts
                 ]
@@ -401,140 +412,72 @@ class StreamPostsState(BaseState):
 
 
 def post_card(post: dict) -> rx.Component:
-    """Render a single post card with edit/delete buttons."""
-    return rx.card(
-        rx.vstack(
-            # Post content
-            rx.text(
-                post["text_content"],
-                size="3",
-                line_height="1.6",
+    """A framed post with its text, author and, for the author, edit and delete."""
+    return rx.el.article(
+        frame(post["thumb"], post["text_content"]),
+        rx.box(
+            rx.box(
+                rx.box(post["text_content"], class_name="ss-post-text"),
+                rx.box(
+                    rx.el.span(post["author_name"]),
+                    rx.el.span(post["created_at"]),
+                    rx.cond(post["is_edited"], rx.el.span("Edited")),
+                    class_name="ss-post-meta",
+                ),
+                min_width="0",
             ),
-            rx.divider(margin_y="2"),
-            # Footer with author, timestamp, and actions
-            rx.hstack(
-                # Left side: author and timestamp
-                rx.hstack(
-                    rx.text(
-                        post["created_at"],
-                        size="2",
-                        color="gray",
-                        weight="medium",
-                    ),
-                    rx.text(
-                        post["author_name"],
-                        size="2",
-                        color="gray",
-                    ),
-                    # Show "edited" badge if post was edited
+            rx.cond(
+                post["author_id"] == StreamPostsState.user_id,
+                rx.box(
                     rx.cond(
-                        post["is_edited"],
-                        rx.badge(
-                            "edited",
-                            size="1",
-                            color_scheme="gray",
-                            variant="soft",
+                        post["can_edit"],
+                        rx.icon_button(
+                            rx.icon("pencil", size=17), on_click=StreamPostsState.open_edit_modal(post),
+                            variant="ghost", color_scheme="gray", margin="0", aria_label="Edit post", title="Edit post",
                         ),
                     ),
-                    spacing="3",
-                    align="center",
-                ),
-                # Right side: Edit and Delete buttons (only for post author)
-                rx.cond(
-                    post["author_id"] == StreamPostsState.user_id,
-                    rx.hstack(
-                        rx.button(
-                            "Edit",
-                            on_click=StreamPostsState.open_edit_modal(post),
-                            size="1",
-                            variant="soft",
-                            color_scheme="blue",
-                        ),
-                        rx.button(
-                            "Delete",
-                            on_click=StreamPostsState.open_delete_dialog(post),
-                            size="1",
-                            variant="soft",
-                            color_scheme="red",
-                        ),
-                        spacing="2",
+                    rx.icon_button(
+                        rx.icon("trash_2", size=17), on_click=StreamPostsState.open_delete_dialog(post),
+                        variant="ghost", color_scheme="red", margin="0", aria_label="Delete post", title="Delete post",
                     ),
+                    class_name="ss-row-actions",
                 ),
-                justify="between",
-                width="100%",
-                align="center",
             ),
-            spacing="2",
-            align="start",
+            class_name="ss-post-foot",
         ),
-        size="2",
-        width="100%",
+        class_name="ss-post",
     )
 
 
 def stream_posts_page() -> rx.Component:
     """Page for viewing and creating posts in a stream."""
 
-    content = rx.container(
-        rx.vstack(
-            # Back button
-            rx.link(
+    content = page(
+        rx.box(
+            rx.link(rx.icon("chevron_left", size=18), "Streams", href="/streams", underline="hover",
+                    color="var(--gray-11)", style={"display": "inline-flex", "alignItems": "center", "gap": "4px",
+                                                   "minHeight": "32px", "marginBottom": "4px"}),
+            page_title(
+                StreamPostsState.stream_name,
+                StreamPostsState.stream_description,
                 rx.button(
-                    "← Back to Streams",
-                    variant="soft",
-                    color_scheme="gray",
-                    size="2",
-                ),
-                href="/streams",
-                margin_bottom="4",
-            ),
-
-            # Messages
-            rx.cond(
-                StreamPostsState.error_message,
-                rx.callout(
-                    StreamPostsState.error_message,
-                    icon="triangle_alert",
-                    color_scheme="red",
-                    size="2",
-                    margin_bottom="4",
+                    rx.cond(StreamPostsState.is_composer_open, rx.icon("x", size=18), rx.icon("plus", size=18)),
+                    rx.cond(StreamPostsState.is_composer_open, "Close", "New post"),
+                    on_click=StreamPostsState.toggle_composer,
+                    variant=rx.cond(StreamPostsState.is_composer_open, "soft", "solid"),
+                    aria_expanded=StreamPostsState.is_composer_open,
+                    size="3",
+                    class_name="ss-compose-toggle",
                 ),
             ),
-            rx.cond(
-                StreamPostsState.success_message,
-                rx.callout(
-                    StreamPostsState.success_message,
-                    icon="check",
-                    color_scheme="green",
-                    size="2",
-                    margin_bottom="4",
-                ),
-            ),
-
-            # Stream header
-            rx.card(
-                rx.vstack(
-                    rx.heading(StreamPostsState.stream_name, size="8"),
-                    rx.cond(
-                        StreamPostsState.stream_description,
-                        rx.text(
-                            StreamPostsState.stream_description,
-                            color="gray",
-                            size="3",
-                        ),
-                    ),
-                    spacing="2",
-                    align="start",
-                ),
-                size="3",
-                width="100%",
-            ),
-
+        ),
+        messages(StreamPostsState.error_message, StreamPostsState.success_message),
+        rx.box(
             # Post creation form (new modular design)
-            rx.card(
+            rx.box(
                 rx.vstack(
                     # Header
-                    rx.heading("Create a Post", size="6"),
+                    rx.heading("New post", as_="h2", class_name="ss-h2"),
 
                     # Post type selector
                     post_type_selector(
@@ -572,11 +515,12 @@ def stream_posts_page() -> rx.Component:
                         rx.switch(
                             checked=PostCreationState.show_preview,
                             on_change=PostCreationState.toggle_preview,
+                            aria_label="Preview on the frame",
                         ),
                         rx.text(
-                            "Show Live Preview",
+                            "Preview on the frame",
                             size="2",
-                            color="gray",
+                            color="var(--gray-11)",
                         ),
                         rx.spacer(),
                         rx.cond(
@@ -657,6 +601,7 @@ def stream_posts_page() -> rx.Component:
                                     rx.switch(
                                         checked=PostCreationState.outline_enabled,
                                         on_change=PostCreationState.toggle_outline,
+                            aria_label="Text outline",
                                     ),
                                     spacing="2",
                                     align="center",
@@ -696,7 +641,7 @@ def stream_posts_page() -> rx.Component:
                             ),
 
                             # Grid configuration - responsive 2-column layout
-                            columns=rx.breakpoints(initial="1", lg="2"),
+                            columns="1",
                             spacing="5",
                             width="100%",
                         ),
@@ -726,13 +671,12 @@ def stream_posts_page() -> rx.Component:
                             PostCreationState.is_submitting,
                             rx.hstack(
                                 rx.spinner(size="2"),
-                                rx.text("Creating..."),
+                                rx.text("Posting"),
                                 spacing="2",
                             ),
-                            "Create Post",
+                            "Post to the frame",
                         ),
                         on_click=lambda: PostCreationState.submit_post(StreamPostsState.stream_id),
-                        color_scheme="blue",
                         size="3",
                         disabled=rx.cond(
                             PostCreationState.is_valid,
@@ -745,46 +689,19 @@ def stream_posts_page() -> rx.Component:
                     spacing="4",
                     width="100%",
                 ),
-                size="3",
-                width="100%",
+                class_name="ss-panel ss-pad ss-composer",
+                custom_attrs={"data-open": rx.cond(StreamPostsState.is_composer_open, "true", "false")},
                 on_mount=PostCreationState.on_load,  # Load backgrounds on mount
             ),
 
-            # Posts list
+            # Posts
             rx.cond(
                 StreamPostsState.posts.length() > 0,
-                rx.vstack(
-                    rx.heading("Recent Posts", size="6", margin_bottom="4"),
-                    rx.foreach(
-                        StreamPostsState.posts,
-                        post_card,
-                    ),
-                    spacing="4",
-                    width="100%",
-                ),
-                rx.card(
-                    rx.vstack(
-                        rx.text(
-                            "No posts yet",
-                            size="4",
-                            weight="medium",
-                            color="gray",
-                        ),
-                        rx.text(
-                            "Be the first to share a message in this stream!",
-                            size="2",
-                            color="gray",
-                            text_align="center",
-                        ),
-                        spacing="2",
-                        padding="8",
-                        justify="center",
-                        align="center",
-                    ),
-                    size="2",
-                    width="100%",
-                ),
+                rx.box(rx.foreach(StreamPostsState.posts, post_card), class_name="ss-wall"),
+                rx.box("No posts yet. The first one goes straight to the frame.", class_name="ss-panel ss-empty"),
             ),
+            class_name="ss-stream",
+        ),
 
             # Edit Modal
             rx.dialog.root(
@@ -828,7 +745,6 @@ def stream_posts_page() -> rx.Component:
                                     "Save Changes",
                                 ),
                                 on_click=StreamPostsState.save_edit,
-                                color_scheme="blue",
                                 size="3",
                                 disabled=StreamPostsState.is_saving_edit,
                             ),
@@ -900,12 +816,6 @@ def stream_posts_page() -> rx.Component:
                 on_open_change=StreamPostsState.set_is_delete_confirm_open,
             ),
 
-            spacing="8",
-            padding_x=["4", "6", "8"],
-            padding_y="4",
-            width="100%",
-        ),
-        max_width="1200px",
         on_mount=StreamPostsState.on_load,  # Method named on_load, triggered by on_mount
     )
 

@@ -32,7 +32,7 @@ def unified_form(state) -> rx.Component:
         _text_input_section(state),
 
         # Grid configuration - responsive 2-column layout
-        columns=rx.breakpoints(initial="1", md="2"),
+        columns="1",
         spacing="5",
         width="100%",
     )
@@ -80,7 +80,7 @@ def _image_upload_section(state) -> rx.Component:
                         <button
                             type="button"
                             onclick="document.getElementById('picture-upload-input').click()"
-                            style="background: var(--accent-9); color: white; border: none; padding: 0.5em 1em; border-radius: 6px; cursor: pointer; font-size: 1em; margin-bottom: 0.5em;"
+                            style="background: var(--ss-accent); color: var(--ss-accent-foreground); border: none; min-height: 44px; padding: 0 1.25em; border-radius: 10px; cursor: pointer; font: 500 1.0625rem var(--heading-font-family); margin-bottom: 0.5em;"
                         >
                             Select Image
                         </button>
@@ -118,6 +118,7 @@ def _image_upload_section(state) -> rx.Component:
                         "Remove Image",
                         on_click=state.clear_uploaded_image,
                         color_scheme="red",
+                        variant="soft",
                         size="2",
                     ),
                     rx.button(
@@ -136,7 +137,7 @@ def _image_upload_section(state) -> rx.Component:
                 rx.cond(
                     state.picture_background != "",
                     rx.hstack(
-                        rx.text("Background:", size="1", color="gray"),
+                        rx.text("Background:", size="1", color="var(--gray-11)"),
                         rx.image(
                             src=f"/backgrounds/{state.picture_background}",
                             width="40px",
@@ -291,8 +292,8 @@ def _text_input_section(state) -> rx.Component:
                 size="1",
                 color=rx.cond(
                     state.text_content.length() > 160,
-                    "red",
-                    "gray",
+                    "var(--red-11)",
+                    "var(--gray-11)",
                 ),
             ),
             spacing="2",
