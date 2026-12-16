@@ -10,6 +10,7 @@ from streamscene.pages.callback import callback
 from streamscene.pages.dashboard import dashboard
 from streamscene.pages.streams import streams
 from streamscene.pages.stream_posts import stream_posts_page
+from streamscene.pages.guest_post import guest_post_page
 from streamscene.pages.profile import profile
 from streamscene.pages.setup import setup
 from streamscene.pages.devices import devices
@@ -48,6 +49,13 @@ app.add_page(callback, route="/callback")
 app.add_page(dashboard, route="/dashboard")
 app.add_page(streams, route="/streams")
 app.add_page(stream_posts_page, route="/stream-posts")
+app.add_page(
+    guest_post_page,
+    route="/post",
+    title="Post to StreamScene",
+    # The address holds the person's link: keep it out of search and other sites' logs
+    meta=[{"name": "robots", "content": "noindex"}, {"name": "referrer", "content": "no-referrer"}],
+)
 app.add_page(profile, route="/profile")
 app.add_page(setup, route="/setup")
 app.add_page(devices, route="/devices")

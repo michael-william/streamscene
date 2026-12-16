@@ -279,6 +279,10 @@ a { color: inherit; }
 .ss-mobile-only { display: flex; flex-direction: column; }
 @media (min-width: 1024px) { .ss-mobile-only { display: none; } }
 
+/* Personal posting links in the Invite dialog */
+.ss-invite { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-top: 1px solid var(--ss-border); }
+.ss-invite-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
 /* Touch sizes (44px) and dialogs as bottom sheets */
 @media (max-width: 1023px) {
   .rt-Button:not(.rt-variant-ghost), .rt-TextFieldRoot, .rt-SelectTrigger { min-height: 44px; }

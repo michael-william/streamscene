@@ -8,6 +8,7 @@ import reflex as rx
 
 from streamscene.core.database import get_db_session
 from streamscene.core import streams as stream_ops
+from streamscene.components.invites import invite_button
 from streamscene.components.layout import authenticated_layout, messages, page, page_title
 from streamscene.components.frame import frame
 from streamscene.core.thumbnails import post_thumbnail
@@ -35,6 +36,7 @@ class StreamPostsState(BaseState):
     stream_name: str = ""
     stream_description: str = ""
     stream_theme_name: str = "classic"
+    is_owner: bool = False  # Shows the Invite button; the server checks again
 
     # Posts
     posts: List[dict] = []
@@ -174,6 +176,7 @@ class StreamPostsState(BaseState):
                     self.error_message = "You don't have permission to view this stream"
                     return
 
+                self.is_owner = stream.owner_id == user_uuid
                 self.stream_name = stream.name
                 self.stream_description = stream.description
                 self.stream_theme_name = stream.theme_name
@@ -449,6 +452,232 @@ def post_card(post: dict) -> rx.Component:
     )
 
 
+def post_composer(invite_token=None) -> rx.Component:
+    """The post form. With an invite token it posts as the invited person."""
+    return rx.box(
+        rx.vstack(
+            # Header
+            rx.heading("New post", as_="h2", class_name="ss-h2") if invite_token is None else rx.fragment(),
+
+            # Post type selector
+            post_type_selector(
+                current_type=PostCreationState.post_type,
+                on_change=PostCreationState.select_post_type,
+            ),
+
+            # Error messages
+            rx.cond(
+                PostCreationState.error_message,
+                rx.callout(
+                    PostCreationState.error_message,
+                    icon="triangle_alert",
+                    color_scheme="red",
+                    size="2",
+                ),
+            ),
+
+            # Success messages
+            rx.cond(
+                PostCreationState.success_message,
+                rx.callout(
+                    PostCreationState.success_message,
+                    icon="check",
+                    color_scheme="green",
+                    size="2",
+                ),
+            ),
+
+            # Unified form (layout adapts based on post type)
+            unified_form(PostCreationState),
+
+            # Preview toggle + manual refresh button
+            rx.hstack(
+                rx.switch(
+                    checked=PostCreationState.show_preview,
+                    on_change=PostCreationState.toggle_preview,
+                    aria_label="Preview on the frame",
+                ),
+                rx.text(
+                    "Preview on the frame",
+                    size="2",
+                    color="var(--gray-11)",
+                ),
+                rx.spacer(),
+                rx.cond(
+                    PostCreationState.show_preview,
+                    rx.button(
+                        rx.icon("refresh-cw", size=16),
+                        "Refresh",
+                        on_click=PostCreationState.generate_preview,
+                        size="2",
+                        variant="soft",
+                        disabled=PostCreationState.is_generating_preview,
+                    ),
+                ),
+                spacing="2",
+                align="center",
+                width="100%",
+            ),
+
+            # Live preview + Styling (2-column grid, conditional)
+            rx.cond(
+                PostCreationState.show_preview,
+                rx.grid(
+                    # Left column: Live preview
+                    live_preview(
+                        preview_data=PostCreationState.preview_image_data,
+                        is_generating=PostCreationState.is_generating_preview,
+                        show=True,  # Always show when parent is visible
+                    ),
+
+                    # Right column: Styling options
+                    rx.vstack(
+                        rx.text(
+                            "Styling",
+                            size="3",
+                            weight="medium",
+                        ),
+                        # Font and Text Color side by side
+                        rx.hstack(
+                            # Font selector
+                            rx.vstack(
+                                rx.text("Font", size="2", weight="medium"),
+                                rx.select(
+                                    [option["label"] for option in FONT_OPTIONS],
+                                    value=rx.match(
+                                        PostCreationState.selected_font,
+                                        ("montserrat", "Montserrat"),
+                                        ("roboto", "Roboto"),
+                                        ("pacifico", "Pacifico"),
+                                        "Montserrat",
+                                    ),
+                                    on_change=lambda v: PostCreationState.update_font(
+                                        rx.match(
+                                            v,
+                                            ("Montserrat", "montserrat"),
+                                            ("Roboto", "roboto"),
+                                            ("Pacifico", "pacifico"),
+                                            "montserrat",
+                                        )
+                                    ),
+                                    size="2",
+                                ),
+                                spacing="1",
+                                align="start",
+                            ),
+                            # Text color picker
+                            color_picker(
+                                label="Text Color",
+                                value=PostCreationState.text_color,
+                                on_change=PostCreationState.update_text_color,
+                            ),
+                            spacing="4",
+                            align="end",
+                            width="100%",
+                        ),
+                        # Outline toggle
+                        rx.hstack(
+                            rx.text("Text Outline", size="2", weight="medium"),
+                            rx.switch(
+                                checked=PostCreationState.outline_enabled,
+                                on_change=PostCreationState.toggle_outline,
+                    aria_label="Text outline",
+                            ),
+                            spacing="2",
+                            align="center",
+                            width="100%",
+                        ),
+                        # Outline controls (shown when enabled)
+                        rx.cond(
+                            PostCreationState.outline_enabled,
+                            rx.hstack(
+                                color_picker(
+                                    label="Outline Color",
+                                    value=PostCreationState.outline_color,
+                                    on_change=PostCreationState.update_outline_color,
+                                ),
+                                rx.vstack(
+                                    rx.text("Width", size="2", weight="medium"),
+                                    rx.input(
+                                        value=PostCreationState.outline_width.to_string(),
+                                        type="number",
+                                        min="1",
+                                        max="5",
+                                        on_change=PostCreationState.update_outline_width,
+                                        width="70px",
+                                        size="2",
+                                    ),
+                                    spacing="1",
+                                    align="start",
+                                ),
+                                spacing="4",
+                                align="end",
+                                width="100%",
+                            ),
+                        ),
+                        spacing="3",
+                        width="100%",
+                        align="start",
+                    ),
+
+                    # Grid configuration - responsive 2-column layout
+                    columns="1",
+                    spacing="5",
+                    width="100%",
+                ),
+            ),
+
+            # Validation errors
+            rx.cond(
+                PostCreationState.validation_errors.length() > 0,
+                rx.vstack(
+                    rx.foreach(
+                        PostCreationState.validation_errors,
+                        lambda error: rx.callout(
+                            error,
+                            icon="triangle_alert",
+                            color_scheme="yellow",
+                            size="2",
+                        ),
+                    ),
+                    spacing="2",
+                    width="100%",
+                ),
+            ),
+
+            # Submit button
+            rx.button(
+                rx.cond(
+                    PostCreationState.is_submitting,
+                    rx.hstack(
+                        rx.spinner(size="2"),
+                        rx.text("Posting"),
+                        spacing="2",
+                    ),
+                    "Post to the frame",
+                ),
+                on_click=lambda: PostCreationState.submit_post(
+                            StreamPostsState.stream_id if invite_token is None else "",
+                            "" if invite_token is None else invite_token,
+                        ),
+                size="3",
+                disabled=rx.cond(
+                    PostCreationState.is_valid,
+                    PostCreationState.is_submitting,
+                    True,
+                ),
+                width="100%",
+            ),
+
+            spacing="4",
+            width="100%",
+        ),
+        class_name="ss-panel ss-pad ss-composer" if invite_token is None else "ss-panel ss-pad",
+        custom_attrs={"data-open": rx.cond(StreamPostsState.is_composer_open, "true", "false")},
+        on_mount=PostCreationState.on_load,  # Load backgrounds on mount
+    )
+
+
 def stream_posts_page() -> rx.Component:
     """Page for viewing and creating posts in a stream."""
 
@@ -460,6 +689,7 @@ def stream_posts_page() -> rx.Component:
             page_title(
                 StreamPostsState.stream_name,
                 StreamPostsState.stream_description,
+                rx.cond(StreamPostsState.is_owner, invite_button(StreamPostsState.stream_id)),
                 rx.button(
                     rx.cond(StreamPostsState.is_composer_open, rx.icon("x", size=18), rx.icon("plus", size=18)),
                     rx.cond(StreamPostsState.is_composer_open, "Close", "New post"),
@@ -473,226 +703,7 @@ def stream_posts_page() -> rx.Component:
         ),
         messages(StreamPostsState.error_message, StreamPostsState.success_message),
         rx.box(
-            # Post creation form (new modular design)
-            rx.box(
-                rx.vstack(
-                    # Header
-                    rx.heading("New post", as_="h2", class_name="ss-h2"),
-
-                    # Post type selector
-                    post_type_selector(
-                        current_type=PostCreationState.post_type,
-                        on_change=PostCreationState.select_post_type,
-                    ),
-
-                    # Error messages
-                    rx.cond(
-                        PostCreationState.error_message,
-                        rx.callout(
-                            PostCreationState.error_message,
-                            icon="triangle_alert",
-                            color_scheme="red",
-                            size="2",
-                        ),
-                    ),
-
-                    # Success messages
-                    rx.cond(
-                        PostCreationState.success_message,
-                        rx.callout(
-                            PostCreationState.success_message,
-                            icon="check",
-                            color_scheme="green",
-                            size="2",
-                        ),
-                    ),
-
-                    # Unified form (layout adapts based on post type)
-                    unified_form(PostCreationState),
-
-                    # Preview toggle + manual refresh button
-                    rx.hstack(
-                        rx.switch(
-                            checked=PostCreationState.show_preview,
-                            on_change=PostCreationState.toggle_preview,
-                            aria_label="Preview on the frame",
-                        ),
-                        rx.text(
-                            "Preview on the frame",
-                            size="2",
-                            color="var(--gray-11)",
-                        ),
-                        rx.spacer(),
-                        rx.cond(
-                            PostCreationState.show_preview,
-                            rx.button(
-                                rx.icon("refresh-cw", size=16),
-                                "Refresh",
-                                on_click=PostCreationState.generate_preview,
-                                size="2",
-                                variant="soft",
-                                disabled=PostCreationState.is_generating_preview,
-                            ),
-                        ),
-                        spacing="2",
-                        align="center",
-                        width="100%",
-                    ),
-
-                    # Live preview + Styling (2-column grid, conditional)
-                    rx.cond(
-                        PostCreationState.show_preview,
-                        rx.grid(
-                            # Left column: Live preview
-                            live_preview(
-                                preview_data=PostCreationState.preview_image_data,
-                                is_generating=PostCreationState.is_generating_preview,
-                                show=True,  # Always show when parent is visible
-                            ),
-
-                            # Right column: Styling options
-                            rx.vstack(
-                                rx.text(
-                                    "Styling",
-                                    size="3",
-                                    weight="medium",
-                                ),
-                                # Font and Text Color side by side
-                                rx.hstack(
-                                    # Font selector
-                                    rx.vstack(
-                                        rx.text("Font", size="2", weight="medium"),
-                                        rx.select(
-                                            [option["label"] for option in FONT_OPTIONS],
-                                            value=rx.match(
-                                                PostCreationState.selected_font,
-                                                ("montserrat", "Montserrat"),
-                                                ("roboto", "Roboto"),
-                                                ("pacifico", "Pacifico"),
-                                                "Montserrat",
-                                            ),
-                                            on_change=lambda v: PostCreationState.update_font(
-                                                rx.match(
-                                                    v,
-                                                    ("Montserrat", "montserrat"),
-                                                    ("Roboto", "roboto"),
-                                                    ("Pacifico", "pacifico"),
-                                                    "montserrat",
-                                                )
-                                            ),
-                                            size="2",
-                                        ),
-                                        spacing="1",
-                                        align="start",
-                                    ),
-                                    # Text color picker
-                                    color_picker(
-                                        label="Text Color",
-                                        value=PostCreationState.text_color,
-                                        on_change=PostCreationState.update_text_color,
-                                    ),
-                                    spacing="4",
-                                    align="end",
-                                    width="100%",
-                                ),
-                                # Outline toggle
-                                rx.hstack(
-                                    rx.text("Text Outline", size="2", weight="medium"),
-                                    rx.switch(
-                                        checked=PostCreationState.outline_enabled,
-                                        on_change=PostCreationState.toggle_outline,
-                            aria_label="Text outline",
-                                    ),
-                                    spacing="2",
-                                    align="center",
-                                    width="100%",
-                                ),
-                                # Outline controls (shown when enabled)
-                                rx.cond(
-                                    PostCreationState.outline_enabled,
-                                    rx.hstack(
-                                        color_picker(
-                                            label="Outline Color",
-                                            value=PostCreationState.outline_color,
-                                            on_change=PostCreationState.update_outline_color,
-                                        ),
-                                        rx.vstack(
-                                            rx.text("Width", size="2", weight="medium"),
-                                            rx.input(
-                                                value=PostCreationState.outline_width.to_string(),
-                                                type="number",
-                                                min="1",
-                                                max="5",
-                                                on_change=PostCreationState.update_outline_width,
-                                                width="70px",
-                                                size="2",
-                                            ),
-                                            spacing="1",
-                                            align="start",
-                                        ),
-                                        spacing="4",
-                                        align="end",
-                                        width="100%",
-                                    ),
-                                ),
-                                spacing="3",
-                                width="100%",
-                                align="start",
-                            ),
-
-                            # Grid configuration - responsive 2-column layout
-                            columns="1",
-                            spacing="5",
-                            width="100%",
-                        ),
-                    ),
-
-                    # Validation errors
-                    rx.cond(
-                        PostCreationState.validation_errors.length() > 0,
-                        rx.vstack(
-                            rx.foreach(
-                                PostCreationState.validation_errors,
-                                lambda error: rx.callout(
-                                    error,
-                                    icon="triangle_alert",
-                                    color_scheme="yellow",
-                                    size="2",
-                                ),
-                            ),
-                            spacing="2",
-                            width="100%",
-                        ),
-                    ),
-
-                    # Submit button
-                    rx.button(
-                        rx.cond(
-                            PostCreationState.is_submitting,
-                            rx.hstack(
-                                rx.spinner(size="2"),
-                                rx.text("Posting"),
-                                spacing="2",
-                            ),
-                            "Post to the frame",
-                        ),
-                        on_click=lambda: PostCreationState.submit_post(StreamPostsState.stream_id),
-                        size="3",
-                        disabled=rx.cond(
-                            PostCreationState.is_valid,
-                            PostCreationState.is_submitting,
-                            True,
-                        ),
-                        width="100%",
-                    ),
-
-                    spacing="4",
-                    width="100%",
-                ),
-                class_name="ss-panel ss-pad ss-composer",
-                custom_attrs={"data-open": rx.cond(StreamPostsState.is_composer_open, "true", "false")},
-                on_mount=PostCreationState.on_load,  # Load backgrounds on mount
-            ),
+            post_composer(),
 
             # Posts
             rx.cond(

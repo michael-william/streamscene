@@ -13,6 +13,7 @@ from PIL import Image
 from streamscene.core.database import get_db_session
 from streamscene.core import streams as stream_ops
 from streamscene.core.backgrounds import get_all_backgrounds, get_background_path
+from streamscene.core.invites import read_invite
 from streamscene.core.image_renderer import ImageRenderer, hex_to_rgb
 from streamscene.core.uploads import delete_photo, is_photo_name
 from streamscene.core.paths import WEB_BUILD_DIR
@@ -550,12 +551,13 @@ class PostCreationState(BaseState):
     # POST SUBMISSION
     # ========================================
 
-    def submit_post(self, stream_id: str):
+    def submit_post(self, stream_id: str, invite_token: str = ""):
         """
         Submit the post to the database.
 
         Args:
             stream_id: Stream UUID string
+            invite_token: Token from a personal link; it decides the stream and author
         """
         logger.info(f"[POST_CREATE] Submitting {self.post_type} post to stream {stream_id}")
 
@@ -565,19 +567,27 @@ class PostCreationState(BaseState):
             return
 
         # Check authentication
-        if not self.user_id:
+        if not self.user_id and not invite_token:
             self.error_message = "You must be logged in to post"
             logger.error("[POST_CREATE] No user_id in state")
             return
 
         self.is_submitting = True
         self.error_message = ""
+        self.success_message = ""
         yield
 
         uploaded_file_path = None
         try:
-            user_uuid = UUID(self.user_id)
-            stream_uuid = UUID(stream_id)
+            if invite_token:
+                with get_db_session() as session:
+                    invite = read_invite(session, invite_token)
+                    if not invite:
+                        raise PermissionError("This link doesn't work any more. Ask for a new one.")
+                    user_uuid, stream_uuid = invite.user_id, invite.stream_id
+            else:
+                user_uuid = UUID(self.user_id)
+                stream_uuid = UUID(stream_id)
 
             # Read image bytes from uploaded file if picture post
             image_bytes = b""
@@ -644,7 +654,9 @@ class PostCreationState(BaseState):
                     delete_photo(uploaded_file_path.name)
 
                 # Set success message
-                self.success_message = "Post created successfully!"
+                self.success_message = (
+                    "Posted! It will be on the frame soon." if invite_token else "Post created successfully!"
+                )
 
                 # Clear form
                 self.text_content = ""
@@ -652,6 +664,9 @@ class PostCreationState(BaseState):
                 self.image_preview_url = ""
                 self.preview_image_data = ""
                 self.show_preview = False
+
+                if invite_token:
+                    return  # no list of posts to reload; the message stays until the next post
 
                 # Trigger reload of stream posts (late import to avoid circular dependency)
                 from streamscene.pages.stream_posts import StreamPostsState

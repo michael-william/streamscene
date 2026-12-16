@@ -200,6 +200,28 @@ class StreamSubscription(Base):
         return f"<StreamSubscription(user_id={self.user_id}, stream_id={self.stream_id})>"
 
 
+class StreamInvite(Base):
+    """A personal posting link for one stream (core/invites.py)."""
+
+    __tablename__ = "stream_invites"
+
+    id: Mapped[uuid.UUID] = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    stream_id: Mapped[uuid.UUID] = Column(
+        UUID(as_uuid=True), ForeignKey("streams.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[uuid.UUID] = Column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )  # The invited person; exists only for this link
+    created_at: Mapped[datetime] = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    revoked_at: Mapped[datetime] = Column(DateTime(timezone=True), nullable=True)
+
+    stream: Mapped["Stream"] = relationship("Stream")
+    user: Mapped["User"] = relationship("User")
+
+    def __repr__(self):
+        return f"<StreamInvite(id={self.id}, stream_id={self.stream_id}, user_id={self.user_id})>"
+
+
 class Device(Base):
     """Device model - Raspberry Pi E Ink devices."""
 
