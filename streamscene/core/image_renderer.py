@@ -86,15 +86,26 @@ def parse_markdown_to_plain_text(text: str) -> str:
 
 
 class ImageRenderer:
-    """Renders StreamScene posts to 800x480 PNG images using PIL."""
+    """Renders StreamScene posts using PIL: 800x480 for frames, or the same layout enlarged."""
 
-    def __init__(self, fonts_dir: str | Path = FONTS_DIR):
-        """Initialize renderer with font directory."""
+    def __init__(self, fonts_dir: str | Path = FONTS_DIR, scale: float = 1):
+        """Initialize renderer with font directory and enlargement."""
         self.fonts_dir = Path(fonts_dir)
         self._font_cache = {}
+        self.scale = scale
+        self.width = self._px(DISPLAY_WIDTH)
+        self.height = self._px(DISPLAY_HEIGHT)
+        self.top_bar = self._px(TOP_BAR_HEIGHT)
+        self.padding = self._px(PADDING)
+        self.image_column = self._px(PORTRAIT_IMAGE_WIDTH)
+        self.text_column = self._px(PORTRAIT_TEXT_WIDTH)
+
+    def _px(self, size: int) -> int:
+        """A size from the 800x480 layout in this renderer's pixels."""
+        return round(size * self.scale)
 
     def _get_font(self, size: int, bold: bool = False, family: str = "montserrat") -> ImageFont.FreeTypeFont:
-        """Get cached font at specified size and family."""
+        """Get cached font at a size from the 800x480 layout."""
         font_regular, font_bold = FONT_FILES.get(family, FONT_FILES["montserrat"])
         font_name = font_bold if bold else font_regular
         cache_key = (font_name, size)
@@ -106,21 +117,24 @@ class ImageRenderer:
                 logger.warning(f"Font not found: {font_path}, using default")
                 self._font_cache[cache_key] = ImageFont.load_default()
             else:
-                self._font_cache[cache_key] = ImageFont.truetype(str(font_path), size)
+                self._font_cache[cache_key] = ImageFont.truetype(str(font_path), self._px(size))
 
         return self._font_cache[cache_key]
 
-    def _apply_rounded_corners(self, image: Image.Image, radius: int = BORDER_RADIUS) -> Tuple[Image.Image, Image.Image]:
+    def _apply_rounded_corners(self, image: Image.Image, radius: Optional[int] = None) -> Tuple[Image.Image, Image.Image]:
         """
         Apply rounded corners to an image, returning image and mask for compositing.
 
         Args:
             image: PIL Image to process
-            radius: Corner radius in pixels
+            radius: Corner radius in pixels, or None for the standard one
 
         Returns:
             Tuple of (RGBA image with rounded corners, mask for pasting)
         """
+        if radius is None:
+            radius = self._px(BORDER_RADIUS)
+
         # Convert to RGBA if needed
         if image.mode != "RGBA":
             image = image.convert("RGBA")
@@ -266,7 +280,7 @@ class ImageRenderer:
             # Stream name (left)
             self._draw_text_with_outline(
                 draw,
-                position=(PADDING, TOP_BAR_HEIGHT // 2),
+                position=(self.padding, self.top_bar // 2),
                 text=stream_name,
                 font=font,
                 text_color=text_color,
@@ -277,7 +291,7 @@ class ImageRenderer:
             # Author name (center)
             self._draw_text_with_outline(
                 draw,
-                position=(DISPLAY_WIDTH // 2, TOP_BAR_HEIGHT // 2),
+                position=(self.width // 2, self.top_bar // 2),
                 text=author_name,
                 font=font,
                 text_color=text_color,
@@ -288,7 +302,7 @@ class ImageRenderer:
             # Date (right)
             self._draw_text_with_outline(
                 draw,
-                position=(DISPLAY_WIDTH - PADDING, TOP_BAR_HEIGHT // 2),
+                position=(self.width - self.padding, self.top_bar // 2),
                 text=date_str,
                 font=font,
                 text_color=text_color,
@@ -299,7 +313,7 @@ class ImageRenderer:
         else:
             # Stream name (left)
             draw.text(
-                (PADDING, TOP_BAR_HEIGHT // 2),
+                (self.padding, self.top_bar // 2),
                 stream_name,
                 font=font,
                 anchor="lm",
@@ -307,7 +321,7 @@ class ImageRenderer:
             )
             # Author name (center)
             draw.text(
-                (DISPLAY_WIDTH // 2, TOP_BAR_HEIGHT // 2),
+                (self.width // 2, self.top_bar // 2),
                 author_name,
                 font=font,
                 anchor="mm",
@@ -315,7 +329,7 @@ class ImageRenderer:
             )
             # Date (right)
             draw.text(
-                (DISPLAY_WIDTH - PADDING, TOP_BAR_HEIGHT // 2),
+                (self.width - self.padding, self.top_bar // 2),
                 date_str,
                 font=font,
                 anchor="rm",
@@ -341,6 +355,7 @@ class ImageRenderer:
             text = ""
 
         x, y = position
+        outline_width = self._px(outline_width)
 
         # Draw outline (8-directional)
         for dx in [-outline_width, 0, outline_width]:
@@ -404,9 +419,9 @@ class ImageRenderer:
         # Create canvas - use background if provided, else white
         if background_path:
             canvas = Image.open(background_path).convert("RGB")
-            canvas = canvas.resize((DISPLAY_WIDTH, DISPLAY_HEIGHT), Image.Resampling.LANCZOS)
+            canvas = canvas.resize((self.width, self.height), Image.Resampling.LANCZOS)
         else:
-            canvas = Image.new("RGB", (DISPLAY_WIDTH, DISPLAY_HEIGHT), "white")
+            canvas = Image.new("RGB", (self.width, self.height), "white")
         draw = ImageDraw.Draw(canvas)
 
         # Draw top bar
@@ -450,12 +465,12 @@ class ImageRenderer:
         - Right container (40%): 280px wide, text centered within it
         - 20px gap between containers
         """
-        content_top = TOP_BAR_HEIGHT + PADDING
-        content_height = DISPLAY_HEIGHT - content_top - PADDING
+        content_top = self.top_bar + self.padding
+        content_height = self.height - content_top - self.padding
 
         # Left container: 480px wide (60% of display)
-        image_container_width = PORTRAIT_IMAGE_WIDTH
-        image_area_width = image_container_width - PADDING  # 440px for image with padding
+        image_container_width = self.image_column
+        image_area_width = image_container_width - self.padding  # 440px for image with padding
 
         # Resize image to fit within left container
         resized_img = ImageOps.contain(uploaded_img, (image_area_width, content_height))
@@ -464,14 +479,14 @@ class ImageRenderer:
         rounded_img, mask = self._apply_rounded_corners(resized_img)
 
         # Center image within left container (both horizontally and vertically)
-        img_x = PADDING + (image_area_width - resized_img.width) // 2
+        img_x = self.padding + (image_area_width - resized_img.width) // 2
         img_y = content_top + (content_height - resized_img.height) // 2
 
         canvas.paste(rounded_img, (img_x, img_y), mask)
 
         # Right container: Text (280px wide with 20px gap)
-        text_x = PORTRAIT_IMAGE_WIDTH + 20
-        text_max_width = PORTRAIT_TEXT_WIDTH - 40  # 240px for text with padding
+        text_x = self.image_column + self._px(20)
+        text_max_width = self.text_column - self._px(40)  # 240px for text with padding
 
         font, wrapped_text = self._calculate_optimal_font_size(
             text_content,
@@ -514,7 +529,7 @@ class ImageRenderer:
         """
         # Load and resize background to fill display
         background = Image.open(background_image_path)
-        background = ImageOps.fit(background, (DISPLAY_WIDTH, DISPLAY_HEIGHT), Image.LANCZOS)
+        background = ImageOps.fit(background, (self.width, self.height), Image.LANCZOS)
 
         # Convert to RGB if needed (some backgrounds might be RGBA/P)
         if background.mode != "RGB":
@@ -528,7 +543,7 @@ class ImageRenderer:
         # Stream name (left)
         self._draw_text_with_outline(
             draw,
-            position=(PADDING, TOP_BAR_HEIGHT // 2),
+            position=(self.padding, self.top_bar // 2),
             text=stream_name,
             font=top_bar_font,
             text_color=text_color,
@@ -540,7 +555,7 @@ class ImageRenderer:
         # Author name (center)
         self._draw_text_with_outline(
             draw,
-            position=(DISPLAY_WIDTH // 2, TOP_BAR_HEIGHT // 2),
+            position=(self.width // 2, self.top_bar // 2),
             text=author_name,
             font=top_bar_font,
             text_color=text_color,
@@ -553,7 +568,7 @@ class ImageRenderer:
         date_str = post_date.strftime("%b %d, %Y")
         self._draw_text_with_outline(
             draw,
-            position=(DISPLAY_WIDTH - PADDING, TOP_BAR_HEIGHT // 2),
+            position=(self.width - self.padding, self.top_bar // 2),
             text=date_str,
             font=top_bar_font,
             text_color=text_color,
@@ -563,9 +578,9 @@ class ImageRenderer:
         )
 
         # Calculate text area (center of screen, below top bar)
-        text_area_top = TOP_BAR_HEIGHT + PADDING
-        text_area_height = DISPLAY_HEIGHT - text_area_top - PADDING
-        text_area_width = DISPLAY_WIDTH - (2 * PADDING)
+        text_area_top = self.top_bar + self.padding
+        text_area_height = self.height - text_area_top - self.padding
+        text_area_width = self.width - (2 * self.padding)
 
         # Parse markdown to plain text for E Ink rendering
         plain_text = parse_markdown_to_plain_text(text_content)
@@ -581,7 +596,7 @@ class ImageRenderer:
         # Draw main text in center with outline
         self._draw_text_with_outline(
             draw,
-            position=(DISPLAY_WIDTH // 2, text_area_top + text_area_height // 2),
+            position=(self.width // 2, text_area_top + text_area_height // 2),
             text=wrapped_text,
             font=font,
             text_color=text_color,

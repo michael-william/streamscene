@@ -3,9 +3,11 @@
 from datetime import datetime, timezone
 from typing import List, Optional, BinaryIO
 from uuid import UUID
+from functools import lru_cache
 from pathlib import Path
 import hashlib
 import io
+import logging
 import os
 
 from PIL import Image, ImageOps
@@ -17,6 +19,9 @@ from .utils import generate_slug, ensure_unique_slug
 from .image_renderer import ImageRenderer, hex_to_rgb
 from .backgrounds import get_background_path, get_default_background
 from .paths import POST_UPLOADS_DIR, RENDERED_DIR
+
+
+logger = logging.getLogger(__name__)
 
 
 def utc_now():
@@ -34,16 +39,13 @@ UPLOADS_DIR = POST_UPLOADS_DIR
 UPLOADS_DIR.mkdir(parents=True, exist_ok=True)
 RENDERED_DIR.mkdir(parents=True, exist_ok=True)
 
-# Initialize renderer (shared instance)
-_renderer = None
+TV_SCALE = 2.25  # 1800x1080, which fills the height of a full HD screen
 
 
-def get_renderer() -> ImageRenderer:
+@lru_cache
+def get_renderer(scale: float = 1) -> ImageRenderer:
     """Get shared ImageRenderer instance."""
-    global _renderer
-    if _renderer is None:
-        _renderer = ImageRenderer()
-    return _renderer
+    return ImageRenderer(scale=scale)
 
 
 # ============================================================================
@@ -93,26 +95,94 @@ def save_uploaded_image(image_bytes: bytes, post_id: UUID) -> str:
     return str(filepath)
 
 
+def tv_image_path(image_path: str) -> Path:
+    """Where the larger picture for TVs belongs, given a post's frame image."""
+    return Path(image_path).with_suffix(".tv.jpg")
+
+
+def remove_render(image_path: Optional[str]) -> None:
+    """Delete a post's frame image and its TV picture. Never raises for a file it cannot delete."""
+    if not image_path:
+        return
+    for path in (Path(image_path), tv_image_path(image_path)):
+        try:
+            path.unlink(missing_ok=True)
+        except OSError as e:
+            logger.error(f"[CLEANUP] Failed to delete {path}: {e}")
+
+
+def render_tv_image(post: Post, stream_name: str, author_name: str, image_path: str) -> None:
+    """Render the larger picture for TVs beside the frame image."""
+    path = tv_image_path(image_path)
+    # Written under another name first, so a TV never loads half a picture
+    part = path.with_suffix(".part")
+    try:
+        picture = render_post_image(post, stream_name, author_name, scale=TV_SCALE)
+        picture.save(part, "JPEG", quality=92, subsampling=0)
+        part.replace(path)
+    finally:
+        part.unlink(missing_ok=True)
+
+
 def render_and_cache_post(
     post: Post,
     stream_name: str,
     author_name: str
 ) -> str:
     """
-    Render post to 800x480 PNG and cache it.
+    Render post to an 800x480 PNG for frames, plus a larger picture for TVs.
+
+    Returns:
+        Path to the 800x480 PNG; tv_image_path() gives the other one
+
+    Raises:
+        ValueError: If post type is invalid or required fields missing
+    """
+    rendered_img = render_post_image(post, stream_name, author_name)
+
+    # Generate cache key (hash of post content including style settings)
+    outline_width = getattr(post, 'outline_width', 2) or 2
+    font_family = getattr(post, 'font_family', 'montserrat') or 'montserrat'
+    cache_key = hashlib.sha256(
+        f"{post.id}{post.content_type}{post.text_content}{post.text_color}{post.outline_color}{outline_width}{font_family}{post.background_name or ''}".encode('utf-8')
+    ).hexdigest()[:16]
+
+    # Save rendered image
+    filename = f"{post.id}_{cache_key}.png"
+    filepath = RENDERED_DIR / filename
+    rendered_img.save(filepath, "PNG", optimize=True)
+
+    try:
+        render_tv_image(post, stream_name, author_name, str(filepath))
+    except Exception as e:
+        # Not worth losing the post over: TVs fall back to the frame image
+        logger.error(f"No TV picture for post {post.id}: {e}")
+
+    return str(filepath)
+
+
+def render_post_image(
+    post: Post,
+    stream_name: str,
+    author_name: str,
+    scale: float = 1,
+) -> Image.Image:
+    """
+    Draw a post at 800x480 times scale.
 
     Args:
         post: Post object
         stream_name: Stream display name
         author_name: Author display name
+        scale: Enlargement of the 800x480 layout
 
     Returns:
-        Path to rendered PNG file
+        The picture
 
     Raises:
         ValueError: If post type is invalid or required fields missing
     """
-    renderer = get_renderer()
+    renderer = get_renderer(scale)
 
     # Parse colors
     text_color = hex_to_rgb(post.text_color)
@@ -149,7 +219,6 @@ def render_and_cache_post(
             )
         elif hasattr(post, '_temp_image_bytes') and post._temp_image_bytes:
             # New posts: render from in-memory bytes
-            from PIL import Image
             temp_img = Image.open(io.BytesIO(post._temp_image_bytes))
             rendered_img = renderer.render_picture_post(
                 image=temp_img,  # Pass PIL Image directly
@@ -187,17 +256,7 @@ def render_and_cache_post(
     else:
         raise ValueError(f"Unknown content_type: {post.content_type}")
 
-    # Generate cache key (hash of post content including style settings)
-    cache_key = hashlib.sha256(
-        f"{post.id}{post.content_type}{post.text_content}{post.text_color}{post.outline_color}{outline_width}{font_family}{post.background_name or ''}".encode('utf-8')
-    ).hexdigest()[:16]
-
-    # Save rendered image
-    filename = f"{post.id}_{cache_key}.png"
-    filepath = RENDERED_DIR / filename
-    rendered_img.save(filepath, "PNG", optimize=True)
-
-    return str(filepath)
+    return rendered_img
 
 
 # ============================================================================
@@ -493,12 +552,7 @@ def create_post(
 
     except Exception as e:
         # Clean up rendered file if it was created before transaction failed
-        if rendered_file_path and os.path.exists(rendered_file_path):
-            try:
-                os.remove(rendered_file_path)
-                logger.info(f"[CLEANUP] Removed orphaned render: {rendered_file_path}")
-            except Exception as cleanup_err:
-                logger.error(f"[CLEANUP] Failed to delete {rendered_file_path}: {cleanup_err}")
+        remove_render(rendered_file_path)
         raise
 
 
@@ -619,11 +673,8 @@ def update_post(
         )
         session.flush()
 
-        if old_path and old_path != post.processed_image_path and os.path.exists(old_path):
-            try:
-                os.remove(old_path)
-            except OSError:
-                pass  # Ignore cleanup errors
+        if old_path != post.processed_image_path:
+            remove_render(old_path)
 
     return post
 
@@ -643,12 +694,7 @@ def delete_post(session: Session, post_id: UUID) -> bool:
     if not post:
         return False
 
-    # Clean up rendered image file
-    if post.processed_image_path and os.path.exists(post.processed_image_path):
-        try:
-            os.remove(post.processed_image_path)
-        except Exception:
-            pass  # Ignore cleanup errors, proceed with DB delete
+    remove_render(post.processed_image_path)
 
     session.delete(post)
     session.flush()
@@ -691,13 +737,7 @@ def cleanup_old_posts(session: Session, stream_id: UUID) -> int:
     deleted_count = 0
 
     for post in posts_to_delete:
-        # Clean up rendered image file
-        if post.processed_image_path and os.path.exists(post.processed_image_path):
-            try:
-                os.remove(post.processed_image_path)
-            except Exception:
-                pass  # Ignore cleanup errors
-
+        remove_render(post.processed_image_path)
         session.delete(post)
         deleted_count += 1
 

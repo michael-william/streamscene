@@ -127,7 +127,7 @@ def feed(code: str, ss_tv: str = Cookie(""), db: Session = Depends(get_db)):
         "message": message,
         # The file name changes when a post is edited, so the TV knows to load it again
         "posts": [
-            {"id": str(p.id), "version": hashlib.sha256(p.processed_image_path.encode()).hexdigest()[:12]}
+            {"id": str(p.id), "version": hashlib.sha256(tv.get_picture(p).name.encode()).hexdigest()[:12]}
             for p in posts
         ],
     }
@@ -143,4 +143,4 @@ def image(code: str, post_id: UUID, ss_tv: str = Cookie(""), db: Session = Depen
     post = next((p for p in tv.get_feed(db, screen)[0] if p.id == post_id), None)
     if not post:
         raise HTTPException(status_code=404, detail="Not in this feed")
-    return FileResponse(post.processed_image_path, media_type="image/png", headers=PRIVATE)
+    return FileResponse(tv.get_picture(post), headers=PRIVATE)

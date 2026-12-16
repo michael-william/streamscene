@@ -18,7 +18,7 @@ from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from .models import Post, TvConnection, TvScreen, User, utc_now
-from .streams import _default_stream_id, can_user_view_stream, get_stream_by_id
+from .streams import _default_stream_id, can_user_view_stream, get_stream_by_id, tv_image_path
 
 CODE_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # no look-alikes: typed with a TV remote
 CODE_LENGTH = 8
@@ -201,3 +201,9 @@ def get_feed(session: Session, screen: TvScreen) -> Tuple[List[Post], str]:
     )
     posts = [p for p in posts if Path(p.processed_image_path).is_file()]
     return posts, "" if posts else f"No posts in {stream.name} yet."
+
+
+def get_picture(post: Post) -> Path:
+    """The larger picture, or the frame image for posts from before there was one."""
+    larger = tv_image_path(post.processed_image_path)
+    return larger if larger.is_file() else Path(post.processed_image_path)
