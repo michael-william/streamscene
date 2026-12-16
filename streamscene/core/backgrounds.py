@@ -124,6 +124,17 @@ def get_all_backgrounds(db: Session, active_only: bool = True) -> List[Backgroun
     return query.order_by(BackgroundImage.sort_order).all()
 
 
+def offered_or_first(filename: str, offered: List[str]) -> str:
+    """
+    Keep the chosen background if it is still on offer, else take the first.
+
+    Returns an empty string when nothing is on offer.
+    """
+    if filename in offered:
+        return filename
+    return offered[0] if offered else ""
+
+
 def get_background_by_filename(db: Session, filename: str) -> Optional[BackgroundImage]:
     """
     Get background by filename.

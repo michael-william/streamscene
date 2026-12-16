@@ -12,7 +12,7 @@ from PIL import Image
 
 from streamscene.core.database import get_db_session
 from streamscene.core import streams as stream_ops
-from streamscene.core.backgrounds import get_all_backgrounds, get_background_path
+from streamscene.core.backgrounds import get_all_backgrounds, get_background_path, offered_or_first
 from streamscene.core.invites import read_invite
 from streamscene.core.image_renderer import ImageRenderer, hex_to_rgb
 from streamscene.core.uploads import delete_photo, is_photo_name
@@ -76,7 +76,7 @@ class PostCreationState(BaseState):
     is_picture_bg_modal_open: bool = False
 
     # Meme post fields
-    selected_background: str = "white.png"
+    selected_background: str = ""  # load_backgrounds picks the first one
     available_backgrounds: List[dict] = []
 
     # ========================================
@@ -209,10 +209,11 @@ class PostCreationState(BaseState):
 
                 logger.info(f"[POST_CREATE] Loaded {len(self.available_backgrounds)} backgrounds")
 
-                # Set default if not already set
-                if not self.selected_background and self.available_backgrounds:
-                    self.selected_background = self.available_backgrounds[0]["filename"]
-                    logger.info(f"[POST_CREATE] Default background: {self.selected_background}")
+                # Start with a background that is really on offer
+                self.selected_background = offered_or_first(
+                    self.selected_background,
+                    [bg["filename"] for bg in self.available_backgrounds],
+                )
 
         except Exception as e:
             logger.error(f"[POST_CREATE] Error loading backgrounds: {e}", exc_info=True)
