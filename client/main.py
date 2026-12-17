@@ -671,9 +671,9 @@ class StreamSceneClient:
         if self._setup_screen != problem:
             self._show(self.renderer.render_message(
                 "WiFi Setup",
-                f"{problem}\n\nOn your phone, join the WiFi network:\n"
-                f"{self.network.hotspot_ssid}\n"
-                f"Password: {self.network.hotspot_password}\n\n"
+                # One paragraph: the renderer drops line breaks
+                f"{problem} On your phone, join the WiFi network "
+                f"{self.network.hotspot_ssid} (password: {self.network.hotspot_password}). "
                 "Then choose your home WiFi on the page that opens."
             ))
             self._setup_screen = problem
