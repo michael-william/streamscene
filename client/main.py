@@ -67,6 +67,10 @@ from logging_config import (
 # Sentinel for "the panel is not showing fetched content" (see _show).
 _NOT_CONTENT = object()
 
+# How long the hotspot stays open when a set-up frame cannot join its saved
+# WiFi, before that network is tried again (a router outage then heals itself).
+WIFI_RESETUP_WINDOW = 900
+
 
 class StreamSceneClient:
     """Main client application with state machine."""
@@ -142,6 +146,10 @@ class StreamSceneClient:
         # time, and again after any other screen replaced it.
         self.last_displayed_post_id = _NOT_CONTENT
         self.rotation_index = 0
+        # Why the startup reconnect failed, so READY need not repeat it (~4 min)
+        self._startup_wifi_error = None
+        # Which WiFi setup screen is on the panel, to avoid redrawing the same one
+        self._setup_screen = None
 
         main_logger.info("Initialization complete")
 
@@ -277,6 +285,7 @@ class StreamSceneClient:
                 )
                 success, error_reason = self._attempt_network_recovery()
                 if not success:
+                    self._startup_wifi_error = error_reason or "unknown"
                     main_logger.warning(
                         f"[Network] Startup WiFi reconnect failed ({error_reason}); READY will retry"
                     )
@@ -641,6 +650,55 @@ class StreamSceneClient:
         """
         self.display.show(image)
         self.last_displayed_post_id = post_id
+        self._setup_screen = None
+
+    def _offer_wifi_setup(self, error_reason):
+        """Open the hotspot on a frame that is already set up but has no WiFi.
+
+        For a frame that moved house or whose router changed. Stays in READY,
+        so the registration and API key are untouched. The portal saves the new
+        credentials itself; the old ones stay until then, and are tried again
+        when the window closes without an answer.
+        """
+        saved_ssid = self.network.get_saved_ssid()
+        if error_reason == "wrong_credentials" and saved_ssid:
+            problem = f"The password for {saved_ssid} did not work."
+        elif saved_ssid:
+            problem = f"Could not connect to {saved_ssid}."
+        else:
+            problem = "No WiFi network saved."
+
+        if self._setup_screen != problem:
+            self._show(self.renderer.render_message(
+                "WiFi Setup",
+                f"{problem}\n\nOn your phone, join the WiFi network:\n"
+                f"{self.network.hotspot_ssid}\n"
+                f"Password: {self.network.hotspot_password}\n\n"
+                "Then choose your home WiFi on the page that opens."
+            ))
+            self._setup_screen = problem
+
+        started = time.monotonic()
+        credentials = self.network.run_wifi_setup_flow(timeout=WIFI_RESETUP_WINDOW)
+        if self._stop.is_set():
+            return
+
+        if not credentials:
+            wifi_logger.info("No new WiFi details entered, trying the saved network again")
+            if time.monotonic() - started < 60:
+                self._sleep(60)  # the hotspot itself failed: do not spin
+            return
+
+        self._show(self.renderer.render_message(
+            "Connecting to WiFi",
+            f"Connecting to:\n{credentials['ssid']}\n\nPlease wait..."
+        ))
+        success, reason = self._attempt_network_recovery()
+        if success:
+            self.consecutive_failures = 0
+        else:
+            # Next loop goes straight back to the hotspot with this reason
+            self._startup_wifi_error = reason or "unknown"
 
     def _handle_ready(self):
         """Handle READY state - normal operation with smart refresh. Stay in READY even if offline."""
@@ -687,6 +745,7 @@ class StreamSceneClient:
             if content:
                 # Reset failure counter on successful fetch
                 self.consecutive_failures = 0
+                self._startup_wifi_error = None
 
                 # Determine if display refresh is needed
                 current_post_id = content.get("post_id")
@@ -750,7 +809,12 @@ class StreamSceneClient:
                     # only adds an outage.
                     if not self.network.is_ethernet_up() and not self.network.is_wifi_connected():
                         api_logger.info("No ethernet and WiFi is down - attempting immediate WiFi failover")
-                        success, error_reason = self._attempt_network_recovery()
+                        if self._startup_wifi_error:
+                            # Just tried and failed: do not repeat it first
+                            success, error_reason = False, self._startup_wifi_error
+                            self._startup_wifi_error = None
+                        else:
+                            success, error_reason = self._attempt_network_recovery()
 
                         if success:
                             # WiFi recovery successful - continue without showing error!
@@ -764,38 +828,8 @@ class StreamSceneClient:
                             api_logger.warning(f"WiFi failover failed (reason: {error_reason})")
                             self._last_error_reason = error_reason
 
-                            # Handle wrong WiFi credentials - transition to WiFi setup
-                            if error_reason == "wrong_credentials":
-                                api_logger.error("Wrong WiFi credentials detected - clearing credentials and entering WiFi setup mode")
-                                self.network.clear_saved_credentials()
-
-                                # Render message before state transition
-                                display_logger.info("Rendering WiFi credentials error message")
-                                image = self.renderer.render_error(
-                                    "Wrong WiFi password.\n\nEntering WiFi setup mode..."
-                                )
-                                self._show(image)
-                                self._sleep(5)  # Give user time to see message
-
-                                # Transition to WiFi setup
-                                state_logger.info("Transitioning to WIFI_SETUP state due to wrong credentials")
-                                self.state_machine.transition_to(DeviceState.WIFI_SETUP, {
-                                    "reason": "wrong_credentials"
-                                })
-                                return
-
-                            # Render error message for other failures
-                            display_logger.info("Rendering error message")
-                            error_message = "Unable to fetch content. Check network connection."
-
-                            # Customize error message based on error reason
-                            if self._last_error_reason == "network_not_found":
-                                error_message = "WiFi network not found.\n\nCheck if router is online."
-                            elif self._last_error_reason == "timeout":
-                                error_message = "WiFi connection timeout.\n\nCheck network signal."
-
-                            image = self.renderer.render_error(error_message)
-                            self._show(image)
+                            self._offer_wifi_setup(error_reason)
+                            return
                     else:
                         # A link is up - wait for 2nd failure before showing error
                         if self.consecutive_failures >= 2:
