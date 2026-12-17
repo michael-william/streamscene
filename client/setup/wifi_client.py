@@ -358,12 +358,11 @@ def is_connected() -> bool:
         True if connected to a network
     """
     try:
-        # wpa_state=COMPLETED means link-layer association succeeded - it says
-        # nothing about DHCP. Treating it alone as "connected" is what let a
-        # device with no IP address log "Successfully connected! IP address:
-        # None" in the same breath: this used to return True here before ever
-        # checking for an address. Kept only as a debug signal now; the real
-        # answer comes from Method 2 below, which requires an actual IP.
+        # Both are needed: association (wpa_state=COMPLETED) and a client IP.
+        # Association alone says nothing about DHCP. An IP alone proves nothing
+        # either: dhclient leaves it on wlan0 after the network disappears, and
+        # trusting it kept a frame "connected" to a network that was gone, so it
+        # showed a fetch error and never opened its hotspot.
         result = subprocess.run(
             ["sudo", "wpa_cli", "-i", "wlan0", "status"],
             capture_output=True,
@@ -371,11 +370,12 @@ def is_connected() -> bool:
             timeout=5
         )
 
-        if result.returncode == 0 and "wpa_state=COMPLETED" in result.stdout:
-            logger.debug("wpa_state=COMPLETED (association only - checking for an IP next)")
+        if (result.returncode != 0
+                or parse_wpa_status(result.stdout).get("wpa_state") != "COMPLETED"):
+            logger.info("WiFi not connected (not associated with a network)")
+            return False
 
-        # Method 2: Check if wlan0 has an IP address (the only reliable signal
-        # that the connection is actually usable)
+        # Associated: now check that wlan0 has an IP address
         #
         # IMPORTANT: the hotspot's own static address (HOTSPOT_IP) is 'scope
         # global' too. Accepting any global address here reported "connected"
@@ -405,7 +405,7 @@ def is_connected() -> bool:
                     logger.info("WiFi connected (global IP address %s)", addr)
                     return True
 
-        logger.info("WiFi not connected (no wpa_state=COMPLETED, no client IP)")
+        logger.info("WiFi not connected (associated, but no client IP)")
         return False
 
     except Exception as e:
