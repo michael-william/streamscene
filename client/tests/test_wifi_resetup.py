@@ -81,6 +81,42 @@ class TestWifiResetup(unittest.TestCase):
             c._handle_ready()
         c.network.run_wifi_setup_flow.assert_not_called()
 
+    def test_server_outage_keeps_picture(self, _):
+        c = make_client([], [])
+        c.network.is_wifi_connected.return_value = True
+        for _i in range(4):
+            c._handle_ready()
+        c.display.show.assert_not_called()
+
+    def test_server_outage_without_picture_shows_error_once(self, _):
+        c = make_client([], [])
+        c.network.is_wifi_connected.return_value = True
+        c.last_displayed_post_id = main._NOT_CONTENT
+        for _i in range(4):
+            c._handle_ready()
+        self.assertEqual(c.display.show.call_count, 1)
+
+
+class TestIsConnected(unittest.TestCase):
+    IP = "    inet 172.20.10.2/28 brd 172.20.10.15 scope global dynamic wlan0\n"
+
+    def check(self, wpa_state, ip_out):
+        from setup import wifi_client
+
+        def run(cmd, **_kw):
+            return MagicMock(returncode=0, stdout=f"wpa_state={wpa_state}\n" if "wpa_cli" in cmd else ip_out)
+
+        with patch.object(wifi_client.subprocess, "run", side_effect=run):
+            return wifi_client.is_connected()
+
+    def test_leftover_ip_is_not_a_connection(self):
+        self.assertFalse(self.check("SCANNING", self.IP))
+        self.assertFalse(self.check("DISCONNECTED", self.IP))
+
+    def test_needs_association_and_ip(self):
+        self.assertTrue(self.check("COMPLETED", self.IP))
+        self.assertFalse(self.check("COMPLETED", ""))
+
 
 if __name__ == "__main__":
     unittest.main()

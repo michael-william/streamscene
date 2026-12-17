@@ -148,7 +148,7 @@ class StreamSceneClient:
         self.rotation_index = 0
         # Why the startup reconnect failed, so READY need not repeat it (~4 min)
         self._startup_wifi_error = None
-        # Which WiFi setup screen is on the panel, to avoid redrawing the same one
+        # Which WiFi setup or offline screen is on the panel, to avoid redrawing it
         self._setup_screen = None
 
         main_logger.info("Initialization complete")
@@ -832,11 +832,17 @@ class StreamSceneClient:
                             return
                     else:
                         # A link is up - wait for 2nd failure before showing error
-                        if self.consecutive_failures >= 2:
-                            # Link is up, so likely a server/internet issue
+                        # Link is up, so likely a server/internet issue. Keep a
+                        # picture that is already showing; otherwise say so once.
+                        if (
+                            self.consecutive_failures >= 2
+                            and self.last_displayed_post_id is _NOT_CONTENT
+                            and self._setup_screen != "unreachable"
+                        ):
                             display_logger.info("Rendering error message (link up, likely server issue)")
                             image = self.renderer.render_error("Unable to fetch content. Check network connection.")
                             self._show(image)
+                            self._setup_screen = "unreachable"
 
             # Send heartbeat if needed
             if time.time() - self.last_heartbeat >= HEARTBEAT_INTERVAL:
