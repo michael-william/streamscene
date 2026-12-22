@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>StreamScene</title>
+<script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
+<style>
+html,body{height:100%;margin:0;background:#000;color:#c3bfb9;overflow:hidden;font:400 4vmin/1.45 sans-serif}
+#wait{position:absolute;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center}
+iframe{position:absolute;top:0;left:0;width:100%;height:100%;border:0}
+[hidden]{display:none!important}
+</style></head><body>
+<div id="wait">StreamScene</div>
+<iframe id="tv" hidden allow="autoplay; fullscreen"></iframe>
+<script>
+// Runs on the TV's built-in Chromecast. The phone or computer that starts it sends the
+// TV address, and the normal TV page runs inside, so connecting works as on any TV.
+(function(){
+var NS='urn:x-cast:com.dataandstories.streamscene';
+var frame=document.getElementById('tv');
+function show(code){
+  if(!/^[a-z0-9]{1,16}$/.test(code))return;
+  try{localStorage.setItem('ss_tv_code',code)}catch(e){}
+  frame.src='/tv/'+code+'?cast=1';
+  frame.hidden=false;document.getElementById('wait').hidden=true;
+}
+var context=cast.framework.CastReceiverContext.getInstance();
+context.addCustomMessageListener(NS,function(e){
+  var d=e.data;
+  if(typeof d==='string'){try{d=JSON.parse(d)}catch(x){d=null}}
+  if(d&&d.code)show(String(d.code).toLowerCase());
+});
+var options=new cast.framework.CastReceiverOptions();
+options.disableIdleTimeout=true; // No video plays, so Cast would otherwise close it after a few minutes
+options.skipPlayersLoad=true;
+options.customNamespaces={};
+options.customNamespaces[NS]=cast.framework.system.MessageType.JSON;
+context.start(options);
+try{var last=localStorage.getItem('ss_tv_code');if(last)show(last)}catch(e){}
+})();
+</script></body></html>

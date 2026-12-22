@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Show on a Chromecast TV · StreamScene</title>
+<style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#141110;color:#e8e6e3;font:400 18px/1.5 system-ui,sans-serif}
+main{max-width:30em;padding:24px}
+h1{font:500 30px/1.2 Georgia,serif;margin:0 0 12px}
+p{color:#c3bfb9}
+google-cast-launcher{display:block;width:64px;height:64px;margin:24px 0;cursor:pointer;--disconnected-color:#e8e6e3;--connected-color:#ff8066}
+#state{color:#fff;font-weight:600}
+</style></head><body><main>
+<h1>Show on a Chromecast TV</h1>
+<p>For a TV with Chromecast built in but no web browser. Use Chrome on a computer or an Android phone, on the same Wi-Fi as the TV.</p>
+<google-cast-launcher aria-label="Cast"></google-cast-launcher>
+<p id="state" role="status">Loading…</p>
+<p>When the TV shows StreamScene you can close this page or turn off this device. Don't choose "Stop casting": that closes StreamScene on the TV.</p>
+</main>
+<script>
+(function(){
+var NS='urn:x-cast:com.dataandstories.streamscene',APP='367C10A9';
+var code=location.pathname.split('/')[2],state=document.getElementById('state'),ready=false;
+function say(t){state.textContent=t}
+window.__onGCastApiAvailable=function(ok){
+  ready=true;
+  if(!ok)return say('Casting doesn\'t work in this browser. Open this page in Chrome on a computer or an Android phone.');
+  say('Press the Cast button and choose the TV.');
+  var ctx=cast.framework.CastContext.getInstance(),S=cast.framework.SessionState;
+  ctx.setOptions({receiverApplicationId:APP,autoJoinPolicy:chrome.cast.AutoJoinPolicy.ORIGIN_SCOPED});
+  ctx.addEventListener(cast.framework.CastContextEventType.SESSION_STATE_CHANGED,function(e){
+    if(e.sessionState===S.SESSION_STARTED||e.sessionState===S.SESSION_RESUMED){
+      var s=ctx.getCurrentSession(),name=s.getCastDevice().friendlyName||'the TV';
+      s.sendMessage(NS,{code:code}).then(
+        function(){say('StreamScene is on '+name+'. If the TV shows a number, allow it on the Devices page.')},
+        function(err){say('Couldn\'t reach '+name+' ('+err+'). Try again.')}
+      );
+    }else if(e.sessionState===S.SESSION_START_FAILED){
+      say('The TV didn\'t start StreamScene. Try again.');
+    }
+  });
+};
+setTimeout(function(){if(!ready)say('Casting doesn\'t work in this browser. Open this page in Chrome on a computer or an Android phone.')},8000);
+})();
+</script>
+<script src="https://www.gstatic.com/cv/js/sender/v1/cast_sender.js?loadCastFramework=1"></script>
+</body></html>

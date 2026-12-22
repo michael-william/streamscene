@@ -232,6 +232,12 @@ def _in_use() -> rx.Component:
         rx.box(
             rx.text("Open this in the TV's web browser", color="var(--gray-11)", margin_bottom="4px"),
             rx.text(TvState.address, class_name="ss-tv-address"),
+            rx.text(
+                "No web browser on the TV but Chromecast built in? ",
+                rx.link("Start it from Chrome", href="https://" + TvState.address + "/cast",
+                        is_external=True),
+                size="2", color="var(--gray-11)", margin_top="6px",
+            ),
         ),
         _choice("Shows", TvState.stream_id, TvState.choose_stream,
                 rx.foreach(TvState.stream_options, lambda s: rx.select.item(s.name, value=s.id))),

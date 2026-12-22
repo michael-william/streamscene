@@ -27,6 +27,7 @@ video{position:absolute;left:0;bottom:0;width:16px;height:9px;opacity:.02}
 // Written for old TV browsers: no modules, no newer syntax
 var base=location.pathname.replace(/\/+$/,''),$=function(i){return document.getElementById(i)};
 var imgs=document.querySelectorAll('#feed img'),video=document.querySelector('video');
+var casting=/[?&]cast=1/.test(location.search); // Inside the Chromecast receiver: no remote to press Start
 var front=0,posts=[],at=-1,interval=30,playing=false,turn=null,poll=null,shown='';
 
 function ask(method,path,done){
@@ -51,6 +52,7 @@ function connect(){
     if(status!==200||!b){say('No connection','Trying again.');return later(connect,10)}
     if(b.status==='busy'){say('Too many TVs are waiting','Answer them on the Devices page in StreamScene. This TV tries again by itself.');return later(connect,20)}
     if(b.status==='waiting'){say('Allow this TV','On your phone, open Devices in StreamScene and allow the TV with this number.',b.number);return later(connect,3)}
+    if(casting)return start();
     say('Ready','Your pictures will fill the screen.','','Start',start);
   });
 }
@@ -73,6 +75,7 @@ function refresh(){
     if(!playing)return;
     if(status===401||status===404){
       stop();
+      if(casting)return say('This TV is disconnected','To use it again, start it from Chrome once more and allow it on the Devices page.');
       return say('This TV is disconnected','To use it again, ask to connect and allow it on the Devices page.','','Connect again',connect);
     }
     later(refresh,30);
