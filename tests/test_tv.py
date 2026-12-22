@@ -186,3 +186,13 @@ def test_address_moves_to_https_and_lower_case(new_tv, screen, monkeypatch):
     moved = client.get(f"/tv/{screen.code}", headers={"X-Forwarded-Proto": "http"})
     assert moved.headers["location"] == f"https://example.test/tv/{screen.code}"
     assert "secure" in client.post(f"/tv/{screen.code}/connect").headers["set-cookie"].lower()
+
+
+def test_chromecast_pages(new_tv, screen):
+    client = new_tv()
+    receiver = client.get("/tv/cast/receiver")
+    assert receiver.status_code == 200 and "CastReceiverContext" in receiver.text
+    assert client.get(f"/tv/{screen.code}/cast").status_code == 200
+    assert client.get("/tv/nosuchcode/cast").status_code == 404
+    # The receiver shows the TV page in a frame of the same site, and only that
+    assert "frame-ancestors 'self'" in client.get(f"/tv/{screen.code}").headers["content-security-policy"]

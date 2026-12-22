@@ -24,6 +24,8 @@ COOKIE = "ss_tv"
 COOKIE_AGE = 400 * 24 * 3600  # The longest browsers allow; renewed whenever the page opens
 
 PAGE = (Path(__file__).parent.parent / "tv.html").read_text()
+CAST_RECEIVER = (Path(__file__).parent.parent / "tv_cast_receiver.html").read_text()
+CAST_SENDER = (Path(__file__).parent.parent / "tv_cast_sender.html").read_text()
 
 
 def _csp_hash(tag: str) -> str:
@@ -39,8 +41,16 @@ PAGE_HEADERS = {
     "Content-Security-Policy": (
         "default-src 'none'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'self'; "
         f"style-src {_csp_hash('style')}; script-src {_csp_hash('script')}; "
-        "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        "base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
     ),
+}
+# The Cast pages load Google's Cast library, so they get no script rules of their own
+CAST_HEADERS = {
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "X-Robots-Tag": "noindex",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Security-Policy": "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 }
 PRIVATE = {"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"}
 
@@ -81,6 +91,12 @@ def _tv_name(agent: str) -> str:
     return "Web browser"
 
 
+@router.get("/cast/receiver", response_class=HTMLResponse)
+def cast_receiver():
+    """The app a TV with Chromecast built in runs (Cast app 367C10A9). Holds nothing private."""
+    return HTMLResponse(CAST_RECEIVER, headers=CAST_HEADERS)
+
+
 @router.get("/{code}", response_class=HTMLResponse)
 def tv_page(code: str, request: Request, ss_tv: str = Cookie(""), db: Session = Depends(get_db)):
     """The page itself. It is the same for everyone and holds nothing private."""
@@ -115,6 +131,15 @@ def connect(code: str, request: Request, ss_tv: str = Cookie(""), db: Session = 
     if token:
         _set_cookie(response, code, token)
     return response
+
+
+@router.get("/{code}/cast", response_class=HTMLResponse)
+def cast_sender(code: str, db: Session = Depends(get_db)):
+    """Starts the receiver on a Chromecast TV from Chrome, and tells it this address."""
+    if code != code.lower():
+        raise HTTPException(status_code=404)
+    _screen(db, code)
+    return HTMLResponse(CAST_SENDER, headers=CAST_HEADERS)
 
 
 @router.get("/{code}/feed")
