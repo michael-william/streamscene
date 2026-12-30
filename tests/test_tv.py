@@ -196,3 +196,8 @@ def test_chromecast_pages(new_tv, screen):
     assert client.get("/tv/nosuchcode/cast").status_code == 404
     # The receiver shows the TV page in a frame of the same site, and only that
     assert "frame-ancestors 'self'" in client.get(f"/tv/{screen.code}").headers["content-security-policy"]
+
+
+def test_the_apple_tv_app_is_recognised(session, new_tv, screen):
+    new_tv().post(f"/tv/{screen.code}/connect", headers={"User-Agent": "StreamScene/1.0 (Apple TV)"})
+    assert tv.get_connections(session, screen, allowed=False)[0].name == "Apple TV"

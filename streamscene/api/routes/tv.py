@@ -84,7 +84,7 @@ def _allowed(db: Session, code: str, token: str):
 
 def _tv_name(agent: str) -> str:
     for mark, name in (("Tizen", "Samsung TV"), ("Web0S", "LG TV"), ("webOS", "LG TV"), ("AFT", "Fire TV"),
-                       ("CrKey", "Chromecast"), ("Android TV", "Android TV"), ("iPhone", "iPhone"),
+                       ("CrKey", "Chromecast"), ("Apple TV", "Apple TV"), ("Android TV", "Android TV"), ("iPhone", "iPhone"),
                        ("iPad", "iPad"), ("Macintosh", "Mac"), ("Windows", "Windows computer")):
         if mark in agent:
             return name
